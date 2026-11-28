@@ -269,7 +269,10 @@ class SearchEngine:
         if q.mode == MODE_SEMANTIC:
             if not self.semantic_available:
                 raise SearchError("La recherche sémantique n'est pas installée.")
-            semantic_scores = dict(self.semantic.search(q.text, SEMANTIC_CANDIDATES)) if q.text.strip() else {}
+            try:
+                semantic_scores = dict(self.semantic.search(q.text, SEMANTIC_CANDIDATES)) if q.text.strip() else {}
+            except Exception as exc:  # moteur local indisponible (Ollama arrêté, modèle absent…)
+                raise SearchError(f"Recherche par le sens indisponible : {exc}") from exc
             match, terms = None, []
         else:
             match, terms = build_match(q.text, q.mode) if q.text.strip() else (None, [])

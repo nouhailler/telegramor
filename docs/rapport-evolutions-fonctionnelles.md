@@ -164,8 +164,8 @@ Les nouvelles entrées sont seulement ajoutées.
 
 | Fonctionnalité | Raison | Statut |
 |---|---|---|
-| Recherche sémantique | Priorité P3. Exige un modèle d'embeddings local : `sentence-transformers` et numpy ne sont pas installés, et le seul moteur présent (Ollama) n'a que des modèles de dialogue. L'intégrer sans pouvoir le valider aurait livré une fonction factice. Le point d'extension `SemanticProvider` est conservé ; la table `message_embeddings` est à ajouter par migration le moment venu. | Reporté |
-| IA locale (Ollama) | Priorité P3. Dépend de la recherche sémantique pour citer des sources vérifiables ; à engager après elle. | Reporté |
+| Recherche sémantique | Reportée en 1.3 faute de modèle d'embeddings pour la valider. **Réalisée en 1.4** avec Ollama, sur décision de l'utilisateur (voir le complément ci-dessous). | Réalisé en 1.4 |
+| IA locale (Ollama) | Reportée en 1.3. **Réalisée en 1.4** (assistant avec sources). L'utilisateur a écarté toute IA en ligne (OpenRouter), ses archives étant confidentielles. | Réalisé en 1.4 |
 | Transcription audio et vidéo | Priorité P3. whisper.cpp n'est pas installé ; même raisonnement. | Reporté |
 | AppImage, Flatpak | Priorité P3. Les outils (`appimagetool`, `flatpak-builder`) sont absents de l'environnement, donc aucune construction n'est vérifiable. Un manifeste non testé contredirait l'exigence « documenté et reproductible ». Le `.deb` reste la cible prioritaire. | Reporté |
 | Catégories de favoris | Les collections remplissent ce rôle sans second mécanisme de regroupement. | Non applicable |
@@ -384,7 +384,7 @@ de test). Le rendu sur l'écran de l'utilisateur reste à vérifier.
 | Fonctionnalité | État initial | Action réalisée | Tests | Statut final |
 |---|---|---|---|---|
 | Recherche multicritère | Existante | Filtre réponses, historique, recherches enregistrées, export des résultats | `test_personal`, `test_ui_v13` | Validé |
-| Recherche sémantique | Partielle (point d'extension) | Aucune (point d'extension conservé) | `test_semantic_extension_point` (existant) | Reporté |
+| Recherche sémantique | Partielle (point d'extension) | Fournisseur Ollama local, index incrémental, mode « Par le sens » (1.4) | `test_ai_local`, `test_ui_v13` (Ollama simulé) | Partiellement validé (à tester avec un vrai Ollama) |
 | Favoris | Absents | Créés (distincts des épingles Telegram) | `test_personal`, `test_ui_v13` | Validé |
 | Annotations | Absentes | Créées, avec recherche FTS | `test_personal`, `test_ui_v13` | Validé |
 | Collections | Absentes | Créées (messages et médias) | `test_personal`, `test_ui_v13` | Validé |
@@ -395,10 +395,55 @@ de test). Le rendu sur l'écran de l'utilisateur reste à vérifier.
 | Exports et impression | Partiels (copie de médias) | HTML, PDF, Markdown, JSON, impression | `test_services_v13`, `test_ui_v13` | Partiellement validé (impression papier non testée) |
 | Statistiques avancées | Existantes | Période, n-grammes, mots exclus, clic, CSV et PNG | `test_statistics`, `test_ui_v13` | Validé |
 | Comparaisons statistiques | Absentes | Deux portées, normalisation par la durée | `test_statistics`, `test_ui_v13` | Validé |
-| IA locale | Absente | — | — | Reporté |
+| IA locale | Absente | Assistant Ollama : questions, résumés, sources citées et vérifiées (1.4) | `test_ai_local`, `test_ui_v13` (Ollama simulé) | Partiellement validé (à tester avec un vrai Ollama) |
 | Diagnostic | Partiel (par archive) | Diagnostic global, rapport exportable | `test_services_v13`, `test_ui_v13` | Validé |
 | Sauvegarde et restauration | Absentes | ZIP vérifié, 3 modes de restauration | `test_services_v13`, `test_ui_v13` | Validé |
 | Vérification des dépendances | Partielle | Terminal et fenêtre de composants | `test_services_v13`, `test_ui_v13` | Validé |
 | Mises à jour | Absente | Facultative, désactivée par défaut | `test_services_v13` (réseau simulé) | Partiellement validé (pas d'appel réel à GitHub en test) |
 | Packaging alternatif | Absent | Étude seulement | — | Reporté |
 | CI GitHub Actions | Absente | Workflow Debian 13 (tests, lint, `.deb`) | Run 46078874886 réussi (106 réussis, 56 ignorés faute de fixture réelle) | Validé |
+
+
+## Complément 1.4 : IA locale avec Ollama
+
+Décision de l'utilisateur : **aucune IA en ligne**. OpenRouter a été écarté,
+même avec ses modèles gratuits, car les archives contiennent des
+informations confidentielles. Seul Ollama, exécuté localement, est retenu.
+
+### Réalisé
+
+| Élément | Description |
+|---|---|
+| `services/ollama_client.py` | Client de l'API Ollama (`/api/tags`, `/api/embed`, `/api/chat`) en bibliothèque standard. Messages d'erreur lisibles (serveur arrêté, modèle absent, modèle non adapté aux embeddings) ; détection d'une adresse hors de l'ordinateur. |
+| Migration **v4** | Table `message_embeddings` : un vecteur normalisé par message et le nom du modèle, supprimé avec le message. Changer de modèle demande une réindexation (l'ancien index est signalé et peut être supprimé). |
+| `services/semantic_search.py` | Fournisseur `SemanticProvider` : indexation incrémentale par lots, interruptible ; préfixes de tâche des modèles nomic et e5 ; similarité cosinus locale (numpy si présent, sinon Python pur) ; vecteur de la requête mis en cache pour la pagination. Branché sur le moteur existant : filtres, doublons et tri inchangés. |
+| `services/assistant.py` | Sélection locale des extraits (sémantique et plein texte), envoi au modèle des seuls extraits numérotés, sans aucune note personnelle. Consigne : répondre uniquement à partir des extraits, citer [n], signaler l'insuffisance, préfixer les déductions par « Interprétation : », ignorer les instructions contenues dans les messages. Les citations sont analysées : valides (cliquables) ou invalides (signalées). Résumé d'une conversation ou d'une période, échantillonné et signalé si la conversation est longue. |
+| Interface | *Recherche › IA locale : réglages et index* (activation, serveur, test de connexion, choix des modèles, indexation avec progression et interruption, suppression de l'index) ; mode « Par le sens (IA locale) » dans les filtres ; *Assistant local* (Ctrl+J), avec réponse, sources cliquables et liste des messages transmis. |
+| Dépendances | Aucune nouvelle dépendance obligatoire. `python3-numpy` est facultatif (accélération), en *Suggests* du paquet et dans *Composants installés*. Aucun modèle n'est téléchargé par l'application. |
+
+### Validation
+
+- 8 tests d'IA avec un serveur Ollama **simulé** (`tests/test_ai_local.py`
+  et un test d'interface de bout en bout). Ils vérifient :
+  - une recherche par le sens sans mot commun (« déménagement » trouve
+    « appartement ») ;
+  - l'indexation incrémentale et interrompue, le changement de modèle et la
+    cascade à la suppression d'une archive ;
+  - les citations valides et invalides, l'information insuffisante ;
+  - l'absence des notes dans les requêtes ;
+  - des appels limités au serveur configuré ;
+  - le comportement quand Ollama est arrêté.
+- **Non validé** : le fonctionnement avec un vrai serveur Ollama et la
+  qualité des réponses. La machine de développement n'a pas assez de mémoire
+  pour exécuter Ollama. Les essais réels se feront sur une machine plus
+  puissante.
+
+### À vérifier sur la machine de test
+
+1. `ollama pull nomic-embed-text` et un modèle de dialogue (par exemple
+   `qwen2.5:7b` ou `llama3.1:8b`).
+2. Réglages : test de connexion, choix des modèles, indexation complète.
+   Noter la durée et l'espace occupé.
+3. Comparer des recherches par le sens avec la recherche plein texte.
+4. Poser des questions dont la réponse est connue. Vérifier les citations
+   et le refus de répondre quand l'information manque.

@@ -261,3 +261,59 @@ def test_statistics_period_words_export_and_compare(win, qapp, tmp_path, monkeyp
     assert c.table.horizontalHeaderItem(2).text() == "B — Famille"
     c.close()
     s.close()
+
+
+def test_local_ai_settings_index_search_and_assistant(win, qapp, monkeypatch):
+    """IA locale de bout en bout dans l'interface, avec un serveur Ollama simulé."""
+    import urllib.request
+    from tests.test_ai_local import FakeOllama
+    from database.search_engine import MODE_SEMANTIC
+    fake = FakeOllama()
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    # désactivée par défaut : pas de mode « par le sens », aucun appel
+    assert win.search_panel.filters.mode.findData(MODE_SEMANTIC) < 0 and not fake.calls
+    win.open_ai_settings()
+    dlg = win._ai_settings
+    assert dlg.refresh_models()
+    assert dlg.embed_model.currentData() == "nomic-embed-text:latest"
+    assert dlg.chat_model.currentData() == "qwen2.5:7b"
+    dlg.enabled.setChecked(True)
+    dlg.save()
+    dlg.start_index()
+    for _ in range(300):
+        pump(qapp, 2)
+        if not dlg.cancel_btn.isVisible():
+            break
+    assert "100 %" in dlg.index_status.text()
+    dlg.close()
+    # mode « par le sens » proposé dans la recherche
+    f = win.search_panel.filters
+    assert f.mode.findData(MODE_SEMANTIC) >= 0
+    win.search("logement")
+    f.mode.setCurrentIndex(f.mode.findData(MODE_SEMANTIC))
+    win.search_panel.run()
+    assert win.search_panel.model.hits and "appartement" in win.search_panel.model.hits[0].snippet_html
+    # Ollama arrêté : message clair, pas de plantage
+    fake.down = True
+    win.search_panel.engine.semantic._query_cache = None
+    win.search_panel.run()
+    assert "indisponible" in win.search_panel.status.text()
+    fake.down = False
+    # assistant : réponse avec sources cliquables
+    win.open_assistant()
+    a = win._assistant
+    a.question.setText("Quel train pour Florence ?")
+    a.ask()
+    for _ in range(300):
+        pump(qapp, 2)
+        if a.answer is not None:
+            break
+    assert a.answer is not None and a.answer.cited
+    assert "src:" in a.view.toHtml() and "localement" in a.footer.text()
+    moved = []
+    a.go_to.connect(lambda c, s: moved.append((c, s)))
+    from PySide6.QtCore import QUrl
+    a._anchor(QUrl(f"src:{a.answer.cited[0]}"))
+    assert moved and moved[0][1] is not None
+    assert all(url.startswith("http://localhost:11434/") for url, _ in fake.calls)
+    a.close()

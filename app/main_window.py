@@ -34,7 +34,7 @@ from .settings import ZOOM_STEPS, AppSettings
 from .styles import apply_theme, theme_for
 
 APP_NAME = "Telegram Archive Explorer"
-APP_VERSION = "1.3"
+APP_VERSION = "1.4"
 ICON_PATH = Path(__file__).parent / "resources" / "icon.svg"
 
 
@@ -243,6 +243,8 @@ class MainWindow(QMainWindow):
         self._warn_missing_archives()
         self._personal_window = None
         self._update_thread = None
+        self._assistant = None
+        self.setup_ai()
         QTimer.singleShot(1500, self._startup_checks)
 
     # ================================================================== #
@@ -406,6 +408,9 @@ class MainWindow(QMainWindow):
         self._add(r, "Rechercher dans cette &conversation", mv.open_find_bar, "Ctrl+F")
         self._add(r, "Recherche &avancée…", self.open_advanced_search, "Ctrl+Shift+A")
         self._add(r, "&Fermer la recherche", self.close_search)
+        r.addSeparator()
+        self._add(r, "Assistant &local (Ollama)…", self.open_assistant, "Ctrl+J")
+        self._add(r, "IA locale : réglages et index…", self.open_ai_settings)
 
         h = mb.addMenu("Aid&e")
         self._add(h, "&Raccourcis clavier", self.show_shortcuts, "F1")
@@ -818,7 +823,8 @@ class MainWindow(QMainWindow):
                 ("Mon espace : favoris, notes, collections", "Ctrl+B"),
                 ("Reprendre la lecture (premier message non consulté)", "Ctrl+R"),
                 ("Exporter / imprimer la conversation", "Ctrl+E / Ctrl+P"),
-                ("Favori, note, collection, fil de discussion", "clic droit sur un message")]
+                ("Favori, note, collection, fil de discussion", "clic droit sur un message"),
+                ("Assistant local (Ollama, facultatif)", "Ctrl+J")]
         html = "<table cellspacing='6'>" + "".join(
             f"<tr><td>{a}</td><td><b>{k}</b></td></tr>" for a, k in rows) + "</table>"
         box = QMessageBox(self)
@@ -1032,6 +1038,46 @@ class MainWindow(QMainWindow):
                                         f"Telegramor fonctionne normalement hors ligne.\n\nDétail : {msg}")
 
         self._update_thread = check_updates_async(self, APP_VERSION, done, failed)
+
+    # ================================================================== #
+    # IA locale (Ollama) : facultative, désactivée par défaut
+    # ================================================================== #
+
+    def setup_ai(self) -> None:
+        """Branche (ou débranche) la recherche par le sens selon les réglages."""
+        from services.ollama_client import OllamaClient, OllamaError
+        from services.semantic_search import OllamaSemanticProvider
+        self.engine.semantic = None
+        s = self.settings
+        if s.ai_enabled and s.ai_embed_model:
+            try:
+                self.engine.semantic = OllamaSemanticProvider(self.db, OllamaClient(s.ai_url), s.ai_embed_model)
+            except OllamaError:
+                self.engine.semantic = None
+        self.search_panel.filters.set_semantic_available(self.engine.semantic_available)
+
+    def open_ai_settings(self) -> None:
+        from ui.assistant_window import AiSettingsDialog
+        dlg = AiSettingsDialog(self.settings, Path(self.db.path), self)
+        dlg.changed.connect(self._ai_changed)
+        dlg.show()
+        self._ai_settings = dlg
+
+    def _ai_changed(self) -> None:
+        self.setup_ai()
+        if self._assistant is not None:
+            self._assistant.settings_changed()
+
+    def open_assistant(self) -> None:
+        from ui.assistant_window import AssistantWindow
+        if self._assistant is None:
+            convs = sorted(((c.id, c.name) for c in self.repo.list_conversations()), key=lambda x: x[1].casefold())
+            current = self.message_view.conv.id if self.message_view.conv else None
+            w = self._assistant = AssistantWindow(self.settings, Path(self.db.path), convs, current, self)
+            w.go_to.connect(self._go_to_message)
+            w.open_settings.connect(self.open_ai_settings)
+        self._assistant.show()
+        self._assistant.raise_()
 
     def _startup_checks(self) -> None:
         """Composants facultatifs absents (signalés une fois par version) et mise à jour hebdomadaire."""

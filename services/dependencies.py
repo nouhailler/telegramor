@@ -52,6 +52,9 @@ DEPENDENCIES: list[Dependency] = [
                "python3-pyside6.qtprintsupport", "python3-pyside6", "PySide6",
                "Impression directe d'une conversation (boîte de dialogue d'impression)",
                "L'impression passe par le navigateur (page HTML prête à imprimer)."),
+    Dependency("numpy", "NumPy", False, "numpy", "python3-numpy", "python3-numpy", "numpy",
+               "Accélère la recherche par le sens (IA locale)",
+               "La recherche par le sens reste disponible, mais plus lente sur de grosses bibliothèques."),
     Dependency("svgplugin", "Greffon d'images SVG de Qt", False, None, "qt6-svg-plugins", "qt6-qtsvg", None,
                "Affichage des autocollants et images SVG des exports", "Ces images ne s'affichent pas."),
 ]

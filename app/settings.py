@@ -132,6 +132,39 @@ class AppSettings:
     def last_update_check(self, v: str) -> None:
         self.s.setValue("update/last_check", v)
 
+    # -- IA locale (Ollama), facultative et désactivée par défaut ------------ #
+    @property
+    def ai_enabled(self) -> bool:
+        return self.s.value("ai/enabled", False, type=bool)
+
+    @ai_enabled.setter
+    def ai_enabled(self, v: bool) -> None:
+        self.s.setValue("ai/enabled", bool(v))
+
+    @property
+    def ai_url(self) -> str:
+        return str(self.s.value("ai/url", "http://localhost:11434"))
+
+    @ai_url.setter
+    def ai_url(self, v: str) -> None:
+        self.s.setValue("ai/url", v)
+
+    @property
+    def ai_chat_model(self) -> str:
+        return str(self.s.value("ai/chat_model", ""))
+
+    @ai_chat_model.setter
+    def ai_chat_model(self, v: str) -> None:
+        self.s.setValue("ai/chat_model", v)
+
+    @property
+    def ai_embed_model(self) -> str:
+        return str(self.s.value("ai/embed_model", ""))
+
+    @ai_embed_model.setter
+    def ai_embed_model(self, v: str) -> None:
+        self.s.setValue("ai/embed_model", v)
+
     # -- Composants facultatifs : signalés une fois par version ------------- #
     @property
     def deps_notified(self) -> str:

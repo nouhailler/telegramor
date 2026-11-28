@@ -288,6 +288,18 @@ MIGRATIONS: list[list[str]] = [
             sha256      TEXT NOT NULL
         )""",
     ],
+    # --- v4 : recherche sémantique locale (Ollama, facultative) -------------
+    # Un vecteur normalisé (float32) par message, calculé localement ; « model »
+    # identifie le modèle d'embeddings : changer de modèle invalide l'index.
+    [
+        """CREATE TABLE message_embeddings (
+            message_pk  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+            model       TEXT NOT NULL,
+            dim         INTEGER NOT NULL,
+            vector      BLOB NOT NULL
+        )""",
+        "CREATE INDEX idx_embeddings_model ON message_embeddings(model)",
+    ],
 ]
 
 SCHEMA_VERSION = len(MIGRATIONS)

@@ -15,6 +15,9 @@ Gestionnaire et explorateur **local** d'archives Telegram exportées en HTML
 **Tout reste sur votre ordinateur** : aucun compte, aucun service en ligne,
 aucune télémétrie.
 
+> **Version 1.4** : IA locale facultative avec Ollama (recherche par le sens,
+> assistant qui cite ses sources), sans aucun service en ligne.
+>
 > **Version 1.3** : données personnelles (favoris, notes, collections, lecture),
 > fils de discussion, exports et impression, statistiques comparatives,
 > diagnostic, fichiers identiques, sauvegarde et restauration, vérification des
@@ -125,6 +128,7 @@ doublon.
 | **Mon espace** : favoris, notes, collections | Ctrl+B |
 | **Reprendre la lecture** (premier message non consulté) | Ctrl+R |
 | **Exporter / imprimer** la conversation | Ctrl+E / Ctrl+P |
+| **Assistant local** (Ollama, facultatif) | Ctrl+J |
 
 - **Galerie multimédia** (Ctrl+M) : photos, vidéos, GIF et autocollants,
   fichiers, audio, liens de toute la bibliothèque ; filtres conversation,
@@ -247,6 +251,44 @@ Telegram ni incluses dans les exports de conversations.
 - **Recherche** : filtre *Réponse à un message*. Le bouton signet du panneau
   de résultats donne accès à l'historique, aux recherches enregistrées et à
   l'export des résultats.
+
+### IA locale avec Ollama (facultative, nouveau en 1.4)
+
+Telegramor peut utiliser un modèle d'IA qui tourne **sur votre ordinateur**
+grâce à [Ollama](https://ollama.com). Aucun service en ligne n'est utilisé, et
+la fonction est désactivée par défaut. Telegramor ne télécharge aucun modèle :
+vous installez vous-même Ollama et les modèles de votre choix.
+
+```bash
+ollama pull nomic-embed-text   # recherche par le sens (≈ 270 Mo)
+ollama pull qwen2.5:7b         # assistant (≈ 4,7 Go ; prévoir ≈ 8 Go de mémoire libre)
+sudo apt install python3-numpy # facultatif : accélère la recherche par le sens
+```
+
+1. **Recherche › IA locale : réglages et index** :
+   - vérifiez l'adresse du serveur (par défaut `http://localhost:11434`) ;
+   - cliquez sur *Tester la connexion*, puis choisissez le modèle de
+     l'assistant et le modèle d'embeddings ;
+   - cochez *Activer*, puis lancez *Indexer les messages*. L'indexation est
+     incrémentale, interruptible, et reprend là où elle s'est arrêtée.
+2. **Recherche par le sens** : dans les filtres, le mode *Par le sens (IA
+   locale)* retrouve des messages par leur signification. Par exemple,
+   « déménagement » trouve « appartement », « changement d'adresse ».
+   Les filtres habituels s'appliquent.
+3. **Assistant local** (Ctrl+J) : il répond à une question ou résume une
+   conversation ou une période.
+   - Telegramor choisit d'abord, sur votre ordinateur, les messages
+     pertinents. Il ne transmet au modèle que ces extraits, jamais vos notes
+     personnelles.
+   - Chaque réponse **cite ses sources** : un clic ouvre le message. La liste
+     des messages transmis est affichée.
+   - Une citation qui ne correspond à aucun extrait est signalée. Les
+     déductions sont préfixées « Interprétation : ».
+   - Si les messages trouvés ne suffisent pas, l'assistant le dit.
+
+Sans Ollama, ou s'il est arrêté, tout le reste de Telegramor fonctionne
+normalement. Un serveur Ollama situé sur une autre machine est possible :
+une mise en garde rappelle alors que les messages lui seront transmis.
 
 ### Maintenance
 
@@ -403,13 +445,17 @@ services/   indexing_service.py  importation dans un thread
             backup.py            sauvegarde et restauration
             dependencies.py      composants obligatoires et facultatifs
             update_check.py      vérification facultative des versions
+            ollama_client.py     client de l'API Ollama (IA locale)
+            semantic_search.py   recherche par le sens (embeddings locaux)
+            assistant.py         questions et résumés avec sources citées
 ui/         conversation_list.py, message_view.py, message_widgets.py,
             information_panel.py, media_gallery.py, media_viewer.py, formatting.py,
             global_search.py, advanced_search.py, find_bar.py, archive_library.py,
             gallery_window.py, statistics_window.py, timeline.py, export_dialog.py,
             components.py, personal_window.py (Mon espace, notes, fils),
             conversation_export_dialog.py, tools_dialogs.py (diagnostic,
-            fichiers identiques, sauvegarde, composants, mises à jour)
+            fichiers identiques, sauvegarde, composants, mises à jour),
+            assistant_window.py (IA locale : réglages, index, assistant)
 tests/
 docs/       ETAPE1…5, rapport-refonte-graphique.md, audit-fonctionnel-initial.md,
             rapport-evolutions-fonctionnelles.md, screenshots/
@@ -429,7 +475,10 @@ docs/       ETAPE1…5, rapport-refonte-graphique.md, audit-fonctionnel-initial.
   l'archive ZIP et vérifie leurs empreintes.
 - Les sauvegardes et l'export des données personnelles sont créés avec des
   droits privés (0600). Aucun journal ne contient le contenu des messages.
-- **Réseau** : aucune connexion, à une seule exception facultative.
+- **IA** : uniquement locale (Ollama), désactivée par défaut, sans aucune
+  API d'IA en ligne.
+- **Réseau** : aucune connexion vers Internet, à une seule exception
+  facultative.
   *Aide › Rechercher une mise à jour*, ou la vérification hebdomadaire
   (désactivée par défaut, activable dans le menu Aide), envoie une requête
   HTTPS GET à `api.github.com/repos/nouhailler/telegramor/releases/latest` :
@@ -443,10 +492,9 @@ docs/       ETAPE1…5, rapport-refonte-graphique.md, audit-fonctionnel-initial.
 
 - Formats d'export pris en charge : HTML de Telegram Desktop (pas le JSON
   « lisible par machine »).
-- Pas encore de recherche sémantique, d'IA locale ni de transcription
-  audio. Le point d'extension `database/semantic.py` est prêt ; ces modules
-  facultatifs sont prévus pour une version ultérieure (voir le rapport
-  d'évolutions).
+- L'IA locale (version 1.4) n'a été testée qu'avec un serveur Ollama
+  simulé : sa qualité réelle dépend du modèle et de l'ordinateur.
+- Pas de transcription audio pour l'instant.
 - Pas de paquet AppImage ni Flatpak : le paquet Debian reste la
   distribution officielle.
 - Le PDF produit par Qt suit une mise en page plus simple que la page HTML

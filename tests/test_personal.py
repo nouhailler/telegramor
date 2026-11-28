@@ -190,7 +190,7 @@ def test_migration_v2_to_v3_preserves_data(tmp_path):
     conn.commit()
     conn.close()
     db = Database(path)
-    assert db.version == SCHEMA_VERSION == 3
+    assert db.version == SCHEMA_VERSION and SCHEMA_VERSION >= 3
     assert db.conn.execute("SELECT text FROM messages").fetchone()[0] == "bonjour"
     assert db.conn.execute("SELECT COUNT(*) FROM messages_fts WHERE messages_fts MATCH 'bonjour'").fetchone()[0] == 1
     PersonalData(db).set_favorite("c1", 10)

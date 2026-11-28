@@ -42,11 +42,13 @@ class SearchResultsModel(QAbstractListModel):
         self.beginResetModel()
         self.query = query
         self.hits, self.total, self.terms = [], 0, []
+        self.last_error = None
         if query is not None and not query.is_empty():
             try:
                 page = self.engine.search(query, 0, PAGE_SIZE)
                 self.hits, self.total, self.terms, self.elapsed_ms = page.hits, page.total, page.terms, page.elapsed_ms
             except SearchError as exc:
+                self.last_error = str(exc)
                 self.error.emit(str(exc))
         self.endResetModel()
 
@@ -59,7 +61,12 @@ class SearchResultsModel(QAbstractListModel):
     def fetchMore(self, parent=QModelIndex()) -> None:  # noqa: N802
         if not self.canFetchMore(parent):
             return
-        page = self.engine.search(self.query, len(self.hits), PAGE_SIZE)
+        try:
+            page = self.engine.search(self.query, len(self.hits), PAGE_SIZE)
+        except SearchError as exc:
+            self.total = len(self.hits)
+            self.error.emit(str(exc))
+            return
         if not page.hits:
             self.total = len(self.hits)
             return
@@ -282,7 +289,9 @@ class GlobalSearchPanel(QWidget):
                                 "Astuces : \"expression exacte\", -mot pour exclure.")
             return
         self.model.run(q)
-        if self.model.total == 0:
+        if self.model.last_error:
+            self.status.setText(f"Recherche impossible : {self.model.last_error}")
+        elif self.model.total == 0:
             self.status.setText("Aucun résultat.")
         else:
             self.status.setText(f"{plural(self.model.total, 'résultat')} "

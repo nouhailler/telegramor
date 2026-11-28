@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 from app import icons
 
 from database.search_engine import (
-    CONTENT_LABELS, MODE_EXACT, MODE_PREFIX, MODE_WORDS, SORT_NEWEST, SORT_OLDEST, SORT_RELEVANCE,
+    CONTENT_LABELS, MODE_EXACT, MODE_PREFIX, MODE_SEMANTIC, MODE_WORDS, SORT_NEWEST, SORT_OLDEST, SORT_RELEVANCE,
     SearchQuery,
 )
 
@@ -170,6 +170,16 @@ class SearchFilters(QWidget):
         if last_day:
             self.date_to.edit.setDate(QDate.fromString(last_day[:10], "yyyy-MM-dd"))
         self.blockSignals(False)
+
+    def set_semantic_available(self, available: bool) -> None:
+        """Ajoute ou retire le mode « par le sens » (IA locale, index disponible)."""
+        i = self.mode.findData(MODE_SEMANTIC)
+        if available and i < 0:
+            self.mode.addItem("Par le sens (IA locale)", MODE_SEMANTIC)
+        elif not available and i >= 0:
+            if self.mode.currentIndex() == i:
+                self.mode.setCurrentIndex(0)
+            self.mode.removeItem(i)
 
     def set_conversation(self, conv_id: str | None) -> None:
         i = self.conversation.findData(conv_id) if conv_id else 0
