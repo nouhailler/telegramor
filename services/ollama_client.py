@@ -67,6 +67,7 @@ class OllamaClient:
         self.base_url = validate_url(base_url)
         self.timeout = timeout
         self._opener = opener
+        self.last_stats: dict = {}       # mesures renvoyées par Ollama pour le dernier chat
 
     def _open(self, req, timeout):
         return (self._opener or urllib.request.urlopen)(req, timeout=timeout)
@@ -120,6 +121,9 @@ class OllamaClient:
         data = self._request("/api/chat", {"model": model, "messages": messages, "stream": False,
                                            "options": {"temperature": temperature, "num_ctx": num_ctx}})
         content = (data.get("message") or {}).get("content")
+        self.last_stats = {k: data[k] for k in ("total_duration", "load_duration", "prompt_eval_count",
+                                                 "prompt_eval_duration", "eval_count", "eval_duration")
+                           if isinstance(data.get(k), (int, float))}
         if not isinstance(content, str):
             raise OllamaError("Réponse inattendue du modèle.")
         return content.strip()

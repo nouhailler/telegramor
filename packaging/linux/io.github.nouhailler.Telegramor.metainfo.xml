@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.nouhailler.Telegramor</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <!-- Aucune licence n est encore déclarée dans le dépôt : à préciser avant une publication sur Flathub. -->
+  <project_license>LicenseRef-unspecified</project_license>
+  <name>Telegram Archive Explorer</name>
+  <summary>Explorateur local d'exports Telegram</summary>
+  <description>
+    <p>Telegramor importe les exports de Telegram Desktop (HTML ou JSON) dans une bibliothèque locale et les
+    affiche dans une interface proche de Telegram : recherche plein texte, galerie, statistiques, favoris, notes,
+    collections, export, dossier de preuve, protection par mot de passe.</p>
+    <p>Tout reste sur l'ordinateur : aucune donnée n'est envoyée en ligne. L'IA (Ollama), l'OCR et la
+    transcription sont facultatifs et locaux.</p>
+  </description>
+  <launchable type="desktop-id">io.github.nouhailler.Telegramor.desktop</launchable>
+  <url type="homepage">https://github.com/nouhailler/telegramor</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.5.0" date="2026-11-28"/>
+  </releases>
+</component>

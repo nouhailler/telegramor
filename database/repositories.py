@@ -34,6 +34,7 @@ class SaveSummary:
     replaced: bool = False                 # même chemin déjà importé : contenu remplacé
     identical_to: str | None = None        # autre archive au contenu identique
     renamed: list[tuple[str, str]] = field(default_factory=list)   # (nouveau nom, nom existant)
+    carried_over: int = 0                  # textes de médias / vecteurs IA reportés depuis l'existant
 
     def to_text(self) -> str:
         lines = [" BIBLIOTHÈQUE",
@@ -45,6 +46,8 @@ class SaveSummary:
             lines.append(f" ⚠ Contenu identique à l'archive « {self.identical_to} » (copie du même export ?).")
         for new, old in self.renamed:
             lines.append(f" Conversation « {new} » reconnue comme « {old} » (renommée) : fusionnées.")
+        if self.carried_over:
+            lines.append(f" Données calculées reportées (OCR, transcriptions, index IA) : {self.carried_over}")
         return "\n".join(lines)
 
 
@@ -117,6 +120,7 @@ class LibraryRepository:
                 summary.replaced = True
                 touched |= {r[0] for r in c.execute(
                     "SELECT conversation_id FROM conversation_sources WHERE archive_id = ?", (old[0],))}
+                self._snapshot_derived(old[0])          # OCR, transcriptions, index IA : conservés
                 c.execute("DELETE FROM archives WHERE id = ?", (old[0],))
             same = c.execute("SELECT name FROM archives WHERE content_hash = ?", (content_hash,)).fetchone()
             summary.identical_to = same[0] if same else None
@@ -150,12 +154,84 @@ class LibraryRepository:
             for conv_id in touched:
                 self._rebuild_conversation(conv_id)
                 self._refresh_conversation(conv_id)
+            summary.carried_over = self._restore_derived(archive_id)
             total = c.execute("SELECT COUNT(*) FROM messages WHERE archive_id = ? AND kind = 'default'",
                               (archive_id,)).fetchone()[0]
             summary.duplicates = c.execute(_SHARED_SQL, (archive_id,)).fetchone()[0]
             summary.new_messages = total - summary.duplicates
         self._roots.clear()
         return summary
+
+    # -- Données calculées (OCR, transcriptions, index sémantique) ---------- #
+    # Elles sont rattachées aux lignes messages/medias. Lors d'une réimportation
+    # ou de l'import d'un export plus récent, elles sont reportées sur les mêmes
+    # messages (même conversation, même identifiant Telegram ; même texte pour
+    # l'index sémantique, même rang et même type pour les médias).
+
+    def _has_table(self, name: str) -> bool:
+        return self.conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (name,)).fetchone() is not None
+
+    def _snapshot_derived(self, archive_id: int) -> None:
+        c = self.conn
+        c.execute("DROP TABLE IF EXISTS temp.carry_embeddings")
+        c.execute("DROP TABLE IF EXISTS temp.carry_media_texts")
+        c.execute("""CREATE TEMP TABLE carry_embeddings AS
+                     SELECT m.conversation_id, m.message_id, m.text, e.model, e.dim, e.vector
+                     FROM message_embeddings e JOIN messages m ON m.id = e.message_pk WHERE m.archive_id = ?""",
+                  (archive_id,))
+        if self._has_table("media_texts"):
+            c.execute("""CREATE TEMP TABLE carry_media_texts AS
+                         SELECT m.conversation_id, m.message_id, md.ordinal, md.media_type, t.source, t.engine,
+                                t.language, t.text, t.error, t.created_at
+                         FROM media_texts t JOIN medias md ON md.id = t.media_id
+                         JOIN messages m ON m.id = md.message_pk WHERE m.archive_id = ?""", (archive_id,))
+
+    def _restore_derived(self, archive_id: int) -> int:
+        """Reporte les données calculées sur les messages de l'archive `archive_id` ; nombre de lignes reportées."""
+        c = self.conn
+        before = c.total_changes
+        snap = c.execute("SELECT 1 FROM temp.sqlite_master WHERE name = 'carry_embeddings'").fetchone()
+        if snap:
+            c.execute("""INSERT OR IGNORE INTO message_embeddings (message_pk, model, dim, vector)
+                         SELECT n.id, k.model, k.dim, k.vector FROM carry_embeddings k
+                         JOIN messages n ON n.conversation_id = k.conversation_id AND n.message_id = k.message_id
+                          AND n.text = k.text WHERE n.archive_id = ?""", (archive_id,))
+            if c.execute("SELECT 1 FROM temp.sqlite_master WHERE name = 'carry_media_texts'").fetchone():
+                c.execute("""INSERT OR IGNORE INTO media_texts
+                             SELECT nm.id, n.id, k.source, k.engine, k.language, k.text, k.error, k.created_at
+                             FROM carry_media_texts k
+                             JOIN messages n ON n.conversation_id = k.conversation_id AND n.message_id = k.message_id
+                             JOIN medias nm ON nm.message_pk = n.id AND nm.ordinal = k.ordinal
+                              AND nm.media_type = k.media_type
+                             WHERE n.archive_id = ?""", (archive_id,))
+            c.execute("DROP TABLE temp.carry_embeddings")
+            c.execute("DROP TABLE IF EXISTS temp.carry_media_texts")
+        # Depuis les autres archives encore présentes (export plus récent de la même conversation)
+        c.execute("""INSERT OR IGNORE INTO message_embeddings (message_pk, model, dim, vector)
+                     SELECT n.id, e.model, e.dim, e.vector FROM messages n
+                     JOIN messages o ON o.conversation_id = n.conversation_id AND o.message_id = n.message_id
+                      AND o.archive_id != n.archive_id AND o.text = n.text
+                     JOIN message_embeddings e ON e.message_pk = o.id
+                     WHERE n.archive_id = ?""", (archive_id,))
+        if self._has_table("media_texts"):
+            c.execute("""INSERT OR IGNORE INTO media_texts
+                         SELECT nm.id, n.id, t.source, t.engine, t.language, t.text, t.error, t.created_at
+                         FROM messages n JOIN medias nm ON nm.message_pk = n.id
+                         JOIN messages o ON o.conversation_id = n.conversation_id AND o.message_id = n.message_id
+                          AND o.archive_id != n.archive_id
+                         JOIN medias om ON om.message_pk = o.id AND om.ordinal = nm.ordinal
+                          AND om.media_type = nm.media_type
+                         JOIN media_texts t ON t.media_id = om.id
+                         WHERE n.archive_id = ?""", (archive_id,))
+        return c.total_changes - before
+
+    def compare_archives(self, old_id: int, new_id: int) -> dict[str, int]:
+        """Messages ordinaires propres à chaque archive (même conversation, même identifiant Telegram)."""
+        q = """SELECT COUNT(*) FROM messages a WHERE a.archive_id = ? AND a.kind = 'default'
+               AND NOT EXISTS (SELECT 1 FROM messages b WHERE b.archive_id = ? AND b.conversation_id = a.conversation_id
+                               AND b.message_id = a.message_id)"""
+        return {"only_old": self.conn.execute(q, (old_id, new_id)).fetchone()[0],
+                "only_new": self.conn.execute(q, (new_id, old_id)).fetchone()[0]}
 
     def _resolve_conversation(self, conv, summary: "SaveSummary") -> str:
         """Identifiant de bibliothèque de la conversation importée (création, alias ou renommage)."""
@@ -775,6 +851,13 @@ class LibraryRepository:
             mrow.conversation_id, mrow.message_id = src["conversation_id"], src["message_id"]
             mrow.message_seq, mrow.message_date, mrow.message_sender = src["seq"], src["date_local"], src["sender"]
             medias.setdefault(md["message_pk"], []).append(mrow)
+        if medias:
+            by_media = {m.id: m for lst in medias.values() for m in lst}
+            for t in self.conn.execute(
+                    f"SELECT media_id, source, text FROM media_texts WHERE text != '' AND message_pk IN ({marks})",
+                    pks):
+                if t[0] in by_media:
+                    by_media[t[0]].extracted_source, by_media[t[0]].extracted_text = t[1], t[2]
         reactions: dict[int, list[ReactionRow]] = {}
         for rc in self.conn.execute(f"SELECT * FROM reactions WHERE message_pk IN ({marks}) ORDER BY id", pks):
             src = by_pk[rc["message_pk"]]

@@ -62,7 +62,8 @@ class IndexSummary:
 class OllamaSemanticProvider:
     name = "Ollama (local)"
 
-    def __init__(self, db: Database, client: OllamaClient, model: str) -> None:
+    def __init__(self, db: Database, client: OllamaClient, model: str, batch: int = BATCH) -> None:
+        self.batch = max(1, int(batch or BATCH))
         self.db = db
         self.conn = db.conn
         self.client = client
@@ -117,11 +118,11 @@ class OllamaSemanticProvider:
         doc_prefix, _ = _prefixes(self.model)
         summary = IndexSummary()
         total = len(rows)
-        for start in range(0, total, BATCH):
+        for start in range(0, total, self.batch):
             if progress and progress(start, total) is False:
                 summary.cancelled = True
                 break
-            chunk = rows[start:start + BATCH]
+            chunk = rows[start:start + self.batch]
             texts = [doc_prefix + (t or "")[:MAX_CHARS] for _, t in chunk]
             vectors = self.client.embed(self.model, texts)      # OllamaError remontée à l'appelant
             data = []

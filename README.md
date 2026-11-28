@@ -1,7 +1,7 @@
 # Telegramor — Telegram Archive Explorer
 
-Gestionnaire et explorateur **local** d'archives Telegram exportées en HTML
-(Telegram Desktop), pour Debian 13 et les distributions dérivées.
+Gestionnaire et explorateur **local** d'archives Telegram exportées par
+Telegram Desktop (HTML ou JSON), pour Debian 13 et les distributions dérivées.
 
 - **Explorer** : conversations, recherche plein texte multicritère, galerie,
   chronologie, statistiques et comparaisons.
@@ -10,11 +10,19 @@ Gestionnaire et explorateur **local** d'archives Telegram exportées en HTML
 - **Valoriser** : export (HTML, PDF, Markdown, JSON), impression, copie de
   médias.
 - **Fiabiliser** : diagnostic, détection des fichiers identiques, sauvegarde
-  et restauration.
+  et restauration, mise à jour d'une archive avec un export plus récent.
+- **Protéger** : bibliothèque chiffrée par mot de passe, verrouillage
+  automatique, sauvegardes chiffrées, dossier de preuve avec empreintes.
 
 **Tout reste sur votre ordinateur** : aucun compte, aucun service en ligne,
 aucune télémétrie.
 
+> **Version 1.5** : protection par mot de passe (bibliothèque chiffrée,
+> verrouillage), texte des images (OCR) et transcription des vocaux en local,
+> liens / contacts / documents, frise chronologique, dossier de preuve, mise à
+> jour d'une archive, import JSON, mesure des performances de l'IA, fichiers
+> AppImage et Flatpak.
+>
 > **Version 1.4** : IA locale facultative avec Ollama (recherche par le sens,
 > assistant qui cite ses sources), sans aucun service en ligne.
 >
@@ -45,7 +53,7 @@ Interface en thème clair ou sombre (Ctrl+Maj+D). Système de design :
 Téléchargez le fichier `.deb` de la [dernière version](https://github.com/nouhailler/telegramor/releases/latest), puis :
 
 ```bash
-sudo apt install ./telegram-archive-explorer_1.3.0_all.deb
+sudo apt install ./telegram-archive-explorer_1.5.0_all.deb
 ```
 
 L'application apparaît dans le menu (« Telegram Archive Explorer ») et se lance
@@ -71,11 +79,28 @@ reconstruire le paquet depuis les sources : `./packaging/build_deb.sh`
 | Impression directe | `python3-pyside6.qtprintsupport` | une page prête à imprimer s'ouvre dans le navigateur |
 | Images SVG des exports | `qt6-svg-plugins` | certains autocollants ne s'affichent pas |
 | Police Inter | `fonts-inter` | police de l'environnement (Cantarell, Noto…) |
+| Protection par mot de passe | `python3-cryptography` (recommandé, installé par défaut) | la protection n'est pas proposée |
+| Recherche par le sens plus rapide | `python3-numpy` | calcul plus lent sur de grosses bibliothèques |
+| Texte des images (OCR) | `tesseract-ocr tesseract-ocr-fra` | le texte des images n'est pas cherchable |
+| Transcription des vocaux | `ffmpeg` + whisper.cpp, ou faster-whisper (pip) | les vocaux ne sont pas cherchables |
 
 **Aide › Composants installés** indique ce qui manque et fournit la commande
 d'installation à copier. L'application n'installe jamais rien elle-même. Si
 un composant obligatoire manque, `telegram-archive-explorer` l'explique dans
 le terminal au lieu de planter.
+
+## Autres distributions : AppImage et Flatpak (expérimental)
+
+Les fichiers de construction sont fournis, mais n'ont pas encore été
+construits ni testés :
+- **AppImage** : `./packaging/appimage/build_appimage.sh` produit
+  `dist/Telegramor-<version>-x86_64.AppImage`, avec son propre Python et
+  PySide6. Il faut un accès réseau pour les téléchargements (Python portable,
+  appimagetool, paquets PyPI).
+- **Flatpak** : `packaging/flatpak/io.github.nouhailler.Telegramor.yml`,
+  basé sur `io.qt.PySide.BaseApp`. Les commandes de construction sont en
+  tête du fichier. Dans le bac à sable, la bibliothèque se trouve dans
+  `~/.var/app/io.github.nouhailler.Telegramor/`.
 
 ## Installation depuis les sources (Debian 13)
 
@@ -290,6 +315,137 @@ Sans Ollama, ou s'il est arrêté, tout le reste de Telegramor fonctionne
 normalement. Un serveur Ollama situé sur une autre machine est possible :
 une mise en garde rappelle alors que les messages lui seront transmis.
 
+### Mesurer les performances de l'IA (nouveau en 1.5)
+
+Dans **Recherche › IA locale : réglages et index**, le bouton *Mesurer les
+performances* indique, sur l'ordinateur où tourne Ollama :
+- la vitesse d'indexation (messages par seconde) et la durée estimée de
+  l'indexation complète ;
+- le temps d'une réponse de l'assistant et la vitesse de génération
+  (jetons par seconde) ;
+- des recommandations : modèle plus léger, taille des lots, volume d'extraits.
+
+Les *réglages avancés* (taille des lots d'indexation, volume d'extraits envoyé
+à l'assistant, fenêtre de contexte) s'ajustent ensuite selon ces mesures. La
+mesure n'écrit rien dans la bibliothèque. Le rapport peut être copié.
+
+### Frise chronologique (nouveau en 1.5)
+
+Dans l'assistant (Ctrl+J), *Frise chronologique* liste les événements datés
+(rendez-vous, voyages, décisions, échéances) de la conversation choisie, ou
+d'un sujet saisi dans le champ de question. Chaque événement renvoie à ses
+messages sources ; un événement sans source valide est signalé « non
+sourcé ». Les dates proviennent du modèle : vérifiez-les dans les messages
+cités.
+
+### Protection par mot de passe (nouveau en 1.5)
+
+**Fichier › Protection par mot de passe** chiffre toute la bibliothèque :
+messages indexés, notes, favoris, collections, historique de recherche,
+textes des médias, index de l'IA.
+- Sur le disque, il ne reste que le fichier chiffré
+  `bibliotheque.sqlite.chiffre` (AES-256-GCM, clé dérivée du mot de passe
+  par scrypt). Le fichier en clair est supprimé après vérification.
+- Le mot de passe est demandé à chaque ouverture. Pendant l'utilisation, une
+  copie de travail déchiffrée est conservée **en mémoire vive** (dossier
+  privé `$XDG_RUNTIME_DIR`), rechiffrée toutes les 5 minutes si elle a
+  changé, au verrouillage et à la fermeture, puis effacée.
+- Telegramor se **verrouille** après 15 minutes d'inactivité (délai réglable,
+  ou jamais) ; *Fichier › Verrouiller* (Ctrl+Maj+L) le fait immédiatement.
+- Les **sauvegardes** créées ensuite sont chiffrées avec le même mot de passe
+  (fichier `.tae`) ; la restauration demande ce mot de passe.
+- Le mot de passe peut être changé, et la protection retirée.
+- Limites : un mot de passe oublié ne peut pas être récupéré. Les exports
+  Telegram d'origine ne sont pas chiffrés par Telegramor (protégez-les avec
+  un dossier ou un disque chiffré). Les anciennes sauvegardes non chiffrées
+  restent lisibles. Sur un disque SSD, la suppression du fichier en clair
+  n'efface pas physiquement ses anciens blocs : activez la protection dès le
+  début, ou utilisez un disque chiffré.
+
+En ligne de commande, `importer … --enregistrer` demande le mot de passe si
+la bibliothèque est protégée.
+
+### Texte des images et transcription des vocaux (nouveau en 1.5)
+
+**Recherche › Texte des images et transcriptions** calcule, sur votre
+ordinateur :
+- le **texte contenu dans les images** (captures d'écran, photos de
+  documents, tickets) avec Tesseract ;
+- la **transcription des messages vocaux** (et, sur option, des vidéos) avec
+  faster-whisper ou whisper.cpp.
+
+```bash
+sudo apt install tesseract-ocr tesseract-ocr-fra   # OCR
+sudo apt install ffmpeg                             # pour whisper.cpp
+# Transcription, au choix :
+#  - faster-whisper, dans un environnement virtuel : python3 -m pip install faster-whisper
+#  - whisper.cpp compilé (exécutable « whisper-cli ») et un modèle ggml-small.bin
+```
+
+Le texte obtenu devient cherchable (recherche globale, assistant) et
+s'affiche sous le média, marqué « Texte lu dans l'image » ou « Transcription
+automatique ». Le traitement est interruptible et reprend là où il s'est
+arrêté ; les médias en erreur peuvent être réessayés. Les fichiers d'origine
+ne sont jamais modifiés. faster-whisper n'utilise que les modèles déjà
+présents, sauf si vous autorisez explicitement leur téléchargement unique.
+La transcription est lente sans machine puissante.
+
+### Liens, contacts et documents (nouveau en 1.5)
+
+**Recherche › Liens, contacts et documents** (Ctrl+Maj+K) rassemble, par
+conversation et par période :
+- les **liens** partagés, regroupés (www, barre finale…) avec leur domaine ;
+- les **adresses e-mail** et les **numéros de téléphone** (06 12 34 56 78 et
+  +33 6 12 34 56 78 sont reconnus comme le même numéro) ;
+- les **documents** joints.
+
+Chaque valeur indique son nombre de messages et ses dates. On déplie la ligne
+pour voir les messages, et un double-clic ouvre le message. L'export CSV est
+disponible. Le relevé se fait localement par expressions régulières. Aucun
+lien n'est ouvert sans votre demande.
+
+### Dossier de preuve (nouveau en 1.5)
+
+**Fichier › Dossier de preuve** exporte une conversation (sur une période),
+vos favoris ou une collection dans une archive ZIP qui contient :
+- les messages (`messages.html`) et un rapport PDF ;
+- les pièces jointes copiées à l'identique, avec leur date de modification
+  d'origine ;
+- un `manifeste.json` de provenance : archive, fichier HTML, identifiant
+  Telegram, date brute exportée et empreinte SHA-256 de chaque message et de
+  chaque pièce. Il contrôle aussi les fichiers d'origine depuis leur
+  importation : inchangés, modifiés ou absents ;
+- `empreintes.sha256`, vérifiable avec `sha256sum -c empreintes.sha256`.
+
+L'empreinte SHA-256 du ZIP est affichée à la fin, pour être conservée ou
+horodatée par un tiers. Ce dossier permet de détecter toute modification
+ultérieure. Ce n'est ni un horodatage certifié ni une signature
+électronique. Les notes personnelles n'y figurent jamais.
+
+### Mettre à jour une archive (nouveau en 1.5)
+
+Dans la **bibliothèque des archives**, *Mettre à jour…* ajoute un export plus
+récent des mêmes conversations :
+- seuls les **nouveaux messages** apparaissent ;
+- favoris, notes et collections sont conservés, ainsi que les textes des
+  images, les transcriptions et l'index de l'IA : ils sont reportés sur les
+  messages identiques ;
+- si l'ancien export ne contient aucun message absent du nouveau, Telegramor
+  propose de le retirer de la bibliothèque (ses fichiers ne sont pas
+  supprimés) ; sinon les deux sont conservés, pour ne rien perdre.
+
+La réimportation d'un même dossier (*Réindexer*) conserve aussi ces données
+calculées.
+
+### Exports JSON de Telegram (nouveau en 1.5)
+
+Les exports « lisibles par machine » (`result.json`) de Telegram Desktop
+s'importent comme les exports HTML : un dossier contenant `result.json`, ou
+le fichier lui-même (*Importer des fichiers HTML ou JSON*). L'export complet
+du compte est pris en charge. Les dates exactes, les expéditeurs, les
+réponses, les réactions, la mise en forme et les médias sont lus. Un même
+échange exporté en HTML puis en JSON est reconnu et fusionné, sans doublon.
+
 ### Maintenance
 
 - **Fichier › Diagnostic de la bibliothèque** contrôle :
@@ -324,6 +480,7 @@ une mise en garde rappelle alors que les messages lui seront transmis.
 | Élément | Emplacement |
 |---|---|
 | Bibliothèque : messages importés, index, données personnelles | `~/.local/share/telegram-archive-explorer/bibliotheque.sqlite` |
+| Bibliothèque protégée par mot de passe | `…/bibliotheque.sqlite.chiffre` (copie de travail pendant l'utilisation : `$XDG_RUNTIME_DIR/telegram-archive-explorer/`, en mémoire vive) |
 | Paramètres | `~/.config/TelegramArchiveExplorer/TelegramArchiveExplorer.conf` |
 | Cache d'icônes et pages d'impression | `~/.cache/…` |
 | Exports Telegram (HTML, médias) | là où vous les avez placés : **jamais modifiés ni copiés** |
@@ -427,7 +584,7 @@ app/        main_window.py  fenêtre principale, menus, importation
             design.py       système de design : couleurs, typographie, espacements
             icons.py        pictogrammes SVG colorés selon le thème
             styles.py       feuille de style unique (thèmes clair / sombre)
-importer/                   parseur HTML, détection, médias, rapport (étape 1)
+importer/                   parseurs HTML et JSON, détection, médias, rapport
 database/   db_manager.py   connexion SQLite, migrations (PRAGMA user_version)
             repositories.py écriture des imports, lectures paginées
             search_engine.py recherche FTS5 + filtres, surlignage
@@ -447,7 +604,12 @@ services/   indexing_service.py  importation dans un thread
             update_check.py      vérification facultative des versions
             ollama_client.py     client de l'API Ollama (IA locale)
             semantic_search.py   recherche par le sens (embeddings locaux)
-            assistant.py         questions et résumés avec sources citées
+            assistant.py         questions, résumés et frise, avec sources citées
+            ai_benchmark.py      mesure des performances de l'IA locale
+            vault.py             protection par mot de passe (chiffrement AES-256-GCM)
+            media_text.py        OCR (Tesseract) et transcription (whisper) locaux
+            entities.py          liens, adresses e-mail, numéros, documents
+            evidence.py          dossier de preuve (empreintes, manifeste)
 ui/         conversation_list.py, message_view.py, message_widgets.py,
             information_panel.py, media_gallery.py, media_viewer.py, formatting.py,
             global_search.py, advanced_search.py, find_bar.py, archive_library.py,
@@ -455,7 +617,9 @@ ui/         conversation_list.py, message_view.py, message_widgets.py,
             components.py, personal_window.py (Mon espace, notes, fils),
             conversation_export_dialog.py, tools_dialogs.py (diagnostic,
             fichiers identiques, sauvegarde, composants, mises à jour),
-            assistant_window.py (IA locale : réglages, index, assistant)
+            assistant_window.py (IA locale : réglages, index, assistant, frise),
+            security_dialogs.py, media_text_dialog.py, entities_window.py,
+            evidence_dialog.py
 tests/
 docs/       ETAPE1…5, rapport-refonte-graphique.md, audit-fonctionnel-initial.md,
             rapport-evolutions-fonctionnelles.md, screenshots/
@@ -476,7 +640,10 @@ docs/       ETAPE1…5, rapport-refonte-graphique.md, audit-fonctionnel-initial.
 - Les sauvegardes et l'export des données personnelles sont créés avec des
   droits privés (0600). Aucun journal ne contient le contenu des messages.
 - **IA** : uniquement locale (Ollama), désactivée par défaut, sans aucune
-  API d'IA en ligne.
+  API d'IA en ligne. OCR et transcription sont eux aussi locaux.
+- **Chiffrement** (facultatif) : bibliothèque et sauvegardes chiffrées en
+  AES-256-GCM, clé dérivée par scrypt ; copie de travail en mémoire vive,
+  effacée à la fermeture (voir *Protection par mot de passe*).
 - **Réseau** : aucune connexion vers Internet, à une seule exception
   facultative.
   *Aide › Rechercher une mise à jour*, ou la vérification hebdomadaire
@@ -490,12 +657,17 @@ docs/       ETAPE1…5, rapport-refonte-graphique.md, audit-fonctionnel-initial.
 
 ## État du projet et limitations connues
 
-- Formats d'export pris en charge : HTML de Telegram Desktop (pas le JSON
-  « lisible par machine »).
-- L'IA locale (version 1.4) n'a été testée qu'avec un serveur Ollama
-  simulé : sa qualité réelle dépend du modèle et de l'ordinateur.
-- Pas de transcription audio pour l'instant.
-- Pas de paquet AppImage ni Flatpak : le paquet Debian reste la
-  distribution officielle.
+- Formats d'export pris en charge : HTML et JSON de Telegram Desktop.
+- L'IA locale, l'OCR et la transcription n'ont été testés qu'avec des moteurs
+  simulés (faux serveur Ollama, faux exécutables tesseract, whisper-cli et
+  ffmpeg) : leur qualité et leur vitesse réelles dépendent des modèles et de
+  l'ordinateur. Ils sont à valider sur une machine puissante.
+- La recherche par le sens n'utilise pas encore le texte des images ni les
+  transcriptions (la recherche plein texte et l'assistant, si).
+- AppImage et Flatpak : les fichiers de construction sont fournis
+  (`packaging/appimage/build_appimage.sh`,
+  `packaging/flatpak/io.github.nouhailler.Telegramor.yml`) mais n'ont pas
+  encore été construits ni testés. Le paquet Debian reste la distribution
+  officielle.
 - Le PDF produit par Qt suit une mise en page plus simple que la page HTML
   imprimable.

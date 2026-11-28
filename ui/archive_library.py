@@ -67,6 +67,7 @@ class StatusDelegate(QStyledItemDelegate):
 class ArchiveLibraryDialog(QDialog):
     import_requested = Signal()
     reindex_requested = Signal(str)          # chemin source
+    update_requested = Signal(int)           # archive à mettre à jour avec un export plus récent
     library_changed = Signal()
     show_report = Signal(str, str)           # titre, texte
 
@@ -124,6 +125,9 @@ class ArchiveLibraryDialog(QDialog):
         self.b_reindex = btn("Réindexer", self.reindex,
                              "Relire l'export depuis son emplacement et remplacer son contenu (sans doublons)",
                              "refresh")
+        self.b_update = btn("Mettre à jour…", self.update_archive,
+                            "Ajouter un export plus récent de ces conversations : seuls les nouveaux messages "
+                            "apparaissent ; favoris, notes, transcriptions et index sont conservés", "import")
         self.b_verify = btn("Vérifier l'intégrité", self.verify,
                             "Contrôler la présence et l'empreinte des fichiers HTML et la présence des médias",
                             "shield")
@@ -150,7 +154,7 @@ class ArchiveLibraryDialog(QDialog):
         actions.addSpacing(4)
         actions.addWidget(sep)
         actions.addSpacing(4)
-        for b in (self.b_reindex, self.b_verify, self.b_locate, self.b_rename, self.b_report, self.b_folder):
+        for b in (self.b_reindex, self.b_update, self.b_verify, self.b_locate, self.b_rename, self.b_report, self.b_folder):
             b.setProperty("variant", "ghost")
             actions.addWidget(b)
         actions.addStretch(1)
@@ -257,7 +261,7 @@ class ArchiveLibraryDialog(QDialog):
 
     def _on_select(self) -> None:
         a = self.selected()
-        for b in (self.b_reindex, self.b_verify, self.b_locate, self.b_rename, self.b_report, self.b_folder,
+        for b in (self.b_reindex, self.b_update, self.b_verify, self.b_locate, self.b_rename, self.b_report, self.b_folder,
                   self.b_delete):
             b.setEnabled(a is not None)
         if a is not None:
@@ -277,6 +281,11 @@ class ArchiveLibraryDialog(QDialog):
     # ------------------------------------------------------------------ #
     # Actions
     # ------------------------------------------------------------------ #
+
+    def update_archive(self) -> None:
+        a = self.selected()
+        if a:
+            self.update_requested.emit(a.id)
 
     def reindex(self) -> None:
         a = self.selected()

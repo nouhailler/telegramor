@@ -45,6 +45,10 @@ class BackupError(Exception):
     pass
 
 
+class EncryptedBackupError(BackupError):
+    """La sauvegarde est chiffrée : la déchiffrer d'abord (services.vault.decrypt_backup)."""
+
+
 @dataclass
 class BackupManifest:
     created_at: str
@@ -83,11 +87,17 @@ def default_backup_name() -> str:
 
 
 def create_backup(db: Database, destination: Path, app_version: str, settings_file: Path | None = None,
-                  include_library: bool = True) -> BackupManifest:
+                  include_library: bool = True, vault=None) -> BackupManifest:
+    """Crée la sauvegarde. Avec `vault` (bibliothèque protégée), le fichier produit est chiffré
+    avec le même mot de passe et les copies intermédiaires restent en mémoire vive."""
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     pd = PersonalData(db)
-    with tempfile.TemporaryDirectory(prefix="telegramor-") as tmp:
+    tmp_base = None
+    if vault is not None:
+        from services.vault import secure_dir
+        tmp_base = str(secure_dir()[0])
+    with tempfile.TemporaryDirectory(prefix="telegramor-", dir=tmp_base) as tmp:
         tmpd = Path(tmp)
         files: dict[str, Path] = {}
         (tmpd / PERSONAL).write_text(json.dumps(pd.export_dict(), ensure_ascii=False, indent=1), encoding="utf-8")
@@ -110,19 +120,26 @@ def create_backup(db: Database, destination: Path, app_version: str, settings_fi
             created_at=datetime.now().isoformat(timespec="seconds"), app_version=app_version,
             schema_version=db.version, contents=sorted(files), sha256={k: _sha(p) for k, p in files.items()},
             personal_counts=pd.counts(), library_counts=lib_counts)
-        partial = destination.with_name(destination.name + ".partiel")
+        partial = (tmpd / "sauvegarde.zip") if vault is not None else \
+            destination.with_name(destination.name + ".partiel")
         fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "wb") as raw, zipfile.ZipFile(raw, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr(MANIFEST, json.dumps({"format": FORMAT, "version": FORMAT_VERSION, **manifest.__dict__},
                                             ensure_ascii=False, indent=1))
             for name, path in files.items():
                 z.write(path, name)
-        os.replace(partial, destination)
-        os.chmod(destination, 0o600)
+        if vault is not None:
+            vault.encrypt_backup(partial, destination)
+        else:
+            os.replace(partial, destination)
+            os.chmod(destination, 0o600)
     return manifest
 
 
 def read_manifest(path: Path) -> BackupManifest:
+    from services.vault import is_encrypted_file
+    if is_encrypted_file(Path(path)):
+        raise EncryptedBackupError("Cette sauvegarde est chiffrée : son mot de passe est nécessaire.")
     try:
         with zipfile.ZipFile(path) as z:
             data = json.loads(z.read(MANIFEST))

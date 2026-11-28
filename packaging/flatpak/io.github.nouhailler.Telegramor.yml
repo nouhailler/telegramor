@@ -1,0 +1,60 @@
+# Manifeste Flatpak de Telegramor.
+#
+# Construction (machine avec flatpak-builder et accès réseau) :
+#   flatpak install flathub org.kde.Sdk//6.8 org.kde.Platform//6.8 io.qt.PySide.BaseApp//6.8
+#   # Génère python3-requirements.json (empreintes des paquets PyPI) :
+#   pip install requirements-parser && \
+#   curl -LO https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/pip/flatpak-pip-generator.py
+#   python3 flatpak-pip-generator.py --runtime=org.kde.Sdk//6.8 \
+#       --requirements-file=packaging/flatpak/requirements-flatpak.txt --output packaging/flatpak/python3-requirements
+#   flatpak-builder --user --install --force-clean build-flatpak packaging/flatpak/io.github.nouhailler.Telegramor.yml
+#   flatpak run io.github.nouhailler.Telegramor
+#
+# Dans le bac à sable, la bibliothèque est stockée dans ~/.var/app/io.github.nouhailler.Telegramor/data/
+# (et non dans ~/.local/share comme avec le paquet .deb).
+app-id: io.github.nouhailler.Telegramor
+runtime: org.kde.Platform
+runtime-version: '6.8'
+sdk: org.kde.Sdk
+base: io.qt.PySide.BaseApp
+base-version: '6.8'
+command: telegram-archive-explorer
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio
+  # Lecture des exports et de leurs médias (chemins relatifs) : dossier personnel en lecture seule.
+  # Les exports ne sont jamais modifiés ; les fichiers écrits (exports, sauvegardes) passent par le
+  # sélecteur de fichiers du système (portail).
+  - --filesystem=home:ro
+  # Réseau : uniquement pour joindre Ollama sur cet ordinateur (localhost:11434) et pour la vérification
+  # facultative des mises à jour (désactivée par défaut). Retirer cette ligne coupe ces deux fonctions.
+  - --share=network
+cleanup-commands:
+  - /app/cleanup-BaseApp.sh
+modules:
+  - python3-requirements.json
+  - name: telegramor
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib/telegramor
+      - cp -r app database importer services ui main.py /app/lib/telegramor/
+      - find /app/lib/telegramor -name '__pycache__' -prune -exec rm -rf {} +
+      - install -Dm755 packaging/flatpak/telegram-archive-explorer.sh /app/bin/telegram-archive-explorer
+      - install -Dm644 packaging/linux/io.github.nouhailler.Telegramor.desktop
+        /app/share/applications/io.github.nouhailler.Telegramor.desktop
+      - install -Dm644 packaging/linux/io.github.nouhailler.Telegramor.metainfo.xml
+        /app/share/metainfo/io.github.nouhailler.Telegramor.metainfo.xml
+      - install -Dm644 app/resources/icon.svg
+        /app/share/icons/hicolor/scalable/apps/io.github.nouhailler.Telegramor.svg
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .venv
+          - dist
+          - build-flatpak
+          - .flatpak-builder
+          - tests/fixtures/reference

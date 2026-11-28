@@ -73,6 +73,7 @@ class SearchQuery:
     filename: str | None = None
     is_reply: bool | None = None          # réponse à un autre message (citation)
     sort: str = SORT_RELEVANCE
+    include_media_text: bool = True       # texte des images (OCR) et transcriptions
 
     def is_empty(self) -> bool:
         return not (self.text.strip() or self.sender or self.date_from or self.date_to
@@ -94,6 +95,7 @@ class SearchHit:
     snippet_html: str                      # extrait assaini, termes entre <mark>
     media_types: list[str] = field(default_factory=list)
     has_link: bool = False
+    media_text_source: str | None = None   # trouvé dans le texte d'une image ou une transcription
 
 
 @dataclass
@@ -259,6 +261,12 @@ class SearchEngine:
     def semantic_available(self) -> bool:
         return self.semantic is not None and self.semantic.is_ready()
 
+    def has_media_texts(self) -> bool:
+        try:
+            return self.conn.execute("SELECT EXISTS (SELECT 1 FROM media_texts WHERE text != '')").fetchone()[0] == 1
+        except Exception:                 # base d'un schéma antérieur
+            return False
+
     def senders(self) -> list[str]:
         return [r[0] for r in self.conn.execute(
             "SELECT name FROM participants GROUP BY name ORDER BY SUM(message_count) DESC")]
@@ -284,7 +292,26 @@ class SearchEngine:
 
         where: list[str] = ["m.kind != 'date_separator'", "m.is_duplicate = 0"]
         params: list = []
-        if match:
+        with_media = bool(match) and q.include_media_text and self.has_media_texts()
+        media_snip = "NULL"
+        if with_media:
+            # Messages dont le texte OU le texte d'un média (OCR, transcription) correspond :
+            # meilleur score bm25 des deux index plein texte.
+            src = ("""(SELECT pk, MIN(score) AS score, MAX(media) AS media FROM (
+                        SELECT rowid AS pk, bm25(messages_fts) AS score, 0 AS media
+                          FROM messages_fts WHERE messages_fts MATCH ?
+                        UNION ALL
+                        SELECT mt.message_pk, bm25(media_texts_fts), 1
+                          FROM media_texts_fts JOIN media_texts mt ON mt.media_id = media_texts_fts.rowid
+                         WHERE media_texts_fts MATCH ?) GROUP BY pk) b CROSS JOIN messages m ON m.id = b.pk""")
+            params.extend([match, match])
+            snippet = (f"(SELECT snippet(messages_fts, 0, '{_MARK_OPEN}', '{_MARK_CLOSE}', '…', 24) "
+                       "FROM messages_fts WHERE messages_fts MATCH ? AND rowid = m.id)")
+            media_snip = (f"(SELECT mt.source || ':' || snippet(media_texts_fts, 0, '{_MARK_OPEN}', '{_MARK_CLOSE}', "
+                          "'…', 24) FROM media_texts_fts JOIN media_texts mt ON mt.media_id = media_texts_fts.rowid "
+                          "WHERE media_texts_fts MATCH ? AND mt.message_pk = m.id LIMIT 1)")
+            rank = "b.score"
+        elif match:
             # CROSS JOIN impose l'index plein texte comme table directrice : sans cela,
             # SQLite peut parcourir un index de filtre (ex. expéditeur) et réévaluer
             # la recherche FTS pour chaque ligne (des minutes sur 200 000 messages).
@@ -354,6 +381,7 @@ class SearchEngine:
             SORT_CHRONO: "m.conversation_id, m.seq",
         }.get(q.sort, f"{rank}, m.date_utc DESC" if (match or semantic_scores) else "m.date_utc DESC, m.seq DESC")
 
+        snip_params = [match, match] if with_media else []
         try:
             total = self.conn.execute(f"SELECT COUNT(*) FROM {src} WHERE {sql_where}", params).fetchone()[0]
             rows = self.conn.execute(
@@ -361,19 +389,25 @@ class SearchEngine:
                            m.date_local, {snippet}, m.has_link, m.text, m.service_text,
                            (SELECT GROUP_CONCAT(media_type) FROM medias x WHERE x.message_pk = m.id),
                            (SELECT GROUP_CONCAT(COALESCE(x.title, x.file_path), ' · ')
-                              FROM medias x WHERE x.message_pk = m.id)
+                              FROM medias x WHERE x.message_pk = m.id),
+                           {media_snip}
                     FROM {src}
                     JOIN conversations c ON c.id = m.conversation_id
                     JOIN archives a ON a.id = m.archive_id
                     WHERE {sql_where} ORDER BY {order} LIMIT ? OFFSET ?""",
-                (*params, limit, offset)).fetchall()
+                (*snip_params, *params, limit, offset)).fetchall()
         except Exception as exc:  # erreur de syntaxe FTS improbable mais possible
             raise SearchError(str(exc)) from exc
 
         hits = []
         for r in rows:
             media = r[13].split(",") if r[13] else []
-            if match:
+            media_source = None
+            if match and not r[9] and r[15]:          # trouvé seulement dans le texte d'un média
+                media_source, _, raw = r[15].partition(":")
+                head = "🎙 Transcription" if media_source == "transcription" else "🔤 Texte de l'image"
+                snip = f"<i>{head} :</i> " + _snippet_to_html(raw)
+            elif match:
                 snip = _snippet_to_html(r[9] or "")
             else:
                 base = r[11] or r[12] or ""
@@ -385,7 +419,7 @@ class SearchEngine:
             hits.append(SearchHit(
                 pk=r[0], conversation_id=r[1], conversation_name=r[2], archive_name=r[3], seq=r[4],
                 message_id=r[5], kind=r[6], sender=r[7], date_local=r[8], snippet_html=snip,
-                media_types=media, has_link=bool(r[10])))
+                media_types=media, has_link=bool(r[10]), media_text_source=media_source))
         return SearchPage(hits, total, offset, limit, (time.perf_counter() - t0) * 1000, terms)
 
     def matching_seqs(self, q: SearchQuery, limit: int = 20000) -> tuple[list[int], list[str]]:

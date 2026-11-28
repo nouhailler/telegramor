@@ -237,7 +237,14 @@ def test_dependencies_check_and_commands(tmp_path):
     statuses = dependencies.check_all()
     by_key = {s.dep.key: s for s in statuses}
     assert by_key["qtcore"].available and by_key["bs4"].available
-    assert all(s.dep.debian for s in statuses)
+    # Chaque composant s'installe par un paquet Debian, ou à défaut par pip (faster-whisper : pas de paquet)
+    assert all(s.dep.debian or s.dep.pip for s in statuses)
+    assert all(s.dep.debian for s in statuses if s.dep.required)
+    whisper = dependencies.DependencyStatus(by_key["whisper"].dep, False)
+    tess = dependencies.DependencyStatus(by_key["tesseract"].dep, False)
+    assert dependencies.install_command([tess, whisper], "debian") == (
+        "sudo apt install tesseract-ocr tesseract-ocr-fra\n# Sans paquet Debian (dans un environnement virtuel) : "
+        "python3 -m pip install faster-whisper")
     fake = [dependencies.DependencyStatus(by_key["printsupport"].dep, False),
             dependencies.DependencyStatus(by_key["multimedia"].dep, False),
             dependencies.DependencyStatus(by_key["qtcore"].dep, True)]

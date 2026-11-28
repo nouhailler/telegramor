@@ -295,6 +295,21 @@ def media_widget(m: MediaRow, ctx: RenderContext) -> QWidget:
     return file_card(m, ctx)
 
 
+def extracted_text_label(m: MediaRow, ctx: RenderContext) -> QLabel:
+    """Texte lu dans l'image ou transcription, calculé localement (jamais dans l'export)."""
+    head = "🎙 Transcription automatique" if m.extracted_source == "transcription" else "🔤 Texte lu dans l'image"
+    text = m.extracted_text or ""
+    short = text if len(text) <= 700 else text[:700].rsplit(" ", 1)[0] + " …"
+    lbl = QLabel(f"<span style='color:{ctx.theme.muted}'>{head} :</span> {escape(short)}")
+    lbl.setObjectName("ExtractedText")
+    lbl.setWordWrap(True)
+    lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    lbl.setFont(small_font(ctx.font, 0.92))
+    lbl.setToolTip("Calculé sur cet ordinateur ; peut contenir des erreurs. Le fichier d'origine n'est pas modifié."
+                   + ("" if short == text else "\n\n" + text[:3000]))
+    return lbl
+
+
 def _placeholder(m: MediaRow, box: QSize, default: QSize | None = None) -> QSize:
     if m.thumb_width and m.thumb_height:
         sz = QSize(m.thumb_width, m.thumb_height)
@@ -444,6 +459,8 @@ class MessageBubbleRow(RowWidget):
 
         for m in msg.media:
             col.addWidget(media_widget(m, ctx))
+            if m.extracted_text:
+                col.addWidget(extracted_text_label(m, ctx))
 
         self.text_label: QLabel | None = None
         self._text_ideal = 0

@@ -33,12 +33,26 @@ def cmd_import(args: argparse.Namespace) -> int:
         Path(args.messages).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"Messages extraits écrits dans {args.messages}")
     if args.save:
-        from database.db_manager import Database
+        from database.db_manager import Database, default_db_path
         from database.repositories import LibraryRepository
-        with Database(args.db) as db:
-            summary = LibraryRepository(db).save_import(result, args.path)
-            print(summary.to_text())
-            print(f"Archive enregistrée dans la bibliothèque {db.path}")
+        from services import vault
+        real = Path(args.db) if args.db else default_db_path()
+        opened = None
+        if vault.is_protected(real):                  # bibliothèque protégée par mot de passe
+            import getpass
+            try:
+                opened = vault.Vault.open(real, getpass.getpass("Mot de passe de la bibliothèque : "))
+            except vault.VaultError as exc:
+                print(f"Erreur : {exc}", file=sys.stderr)
+                return 2
+        try:
+            with Database(opened.working if opened else real) as db:
+                summary = LibraryRepository(db).save_import(result, args.path)
+                print(summary.to_text())
+                print(f"Archive enregistrée dans la bibliothèque {real}")
+        finally:
+            if opened is not None:
+                opened.close(save=True)
     errors = [a for a in result.report.anomalies if a.severity == "erreur"]
     return 1 if errors else 0
 

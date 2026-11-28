@@ -110,6 +110,8 @@ class MediaRow:
     file_size: int | None = None
     message_id: int | None = None   # identifiant Telegram du message (clé des données personnelles)
     ordinal: int = 0                # rang du média dans son message
+    extracted_text: str | None = None     # texte lu dans l'image (OCR) ou transcription
+    extracted_source: str | None = None   # 'ocr' | 'transcription'
 
     @property
     def file_available(self) -> bool:

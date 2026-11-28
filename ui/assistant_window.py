@@ -13,13 +13,13 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar,
-    QPushButton, QTextBrowser, QVBoxLayout,
+    QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
+    QProgressBar, QPushButton, QSpinBox, QTextBrowser, QVBoxLayout,
 )
 
 from app import design, icons
 from app.settings import AppSettings
-from services.assistant import Assistant, AssistantAnswer
+from services.assistant import Assistant, AssistantAnswer, TimelineResult
 from services.ollama_client import DEFAULT_URL, OllamaClient, OllamaError, is_local_url
 from services.semantic_search import OllamaSemanticProvider, provider_status
 from ui.advanced_search import OptionalDate
@@ -76,6 +76,29 @@ class AiSettingsDialog(QDialog):
         form.addRow("", self.warning)
         form.addRow("Modèle de l'assistant", self.chat_model)
         form.addRow("Modèle d'embeddings", self.embed_model)
+
+        # Réglages avancés, à ajuster après « Mesurer les performances »
+        self.batch = QSpinBox(minimum=1, maximum=512, value=settings.ai_batch)
+        self.batch.setSuffix(" messages par lot")
+        self.batch.setToolTip("Messages envoyés ensemble au modèle d'embeddings pendant l'indexation")
+        self.context_chars = QSpinBox(minimum=2000, maximum=60000, singleStep=1000, value=settings.ai_context_chars)
+        self.context_chars.setSuffix(" caractères")
+        self.context_chars.setToolTip("Volume d'extraits de messages envoyé à l'assistant pour une question "
+                                      "(un résumé en reçoit environ 1,5 fois plus)")
+        self.num_ctx = QSpinBox(minimum=2048, maximum=131072, singleStep=2048, value=settings.ai_num_ctx)
+        self.num_ctx.setSuffix(" jetons")
+        self.num_ctx.setToolTip("Fenêtre de contexte demandée au modèle (num_ctx) : plus grande = plus de mémoire")
+        bench = QPushButton("Mesurer les performances")
+        icons.bind(bench, "activity", "muted", 16)
+        bench.setToolTip("Mesure la vitesse d'indexation et de réponse sur cet ordinateur et propose des réglages")
+        bench.clicked.connect(self.start_benchmark)
+        self.bench_btn = bench
+        adv = QHBoxLayout()
+        adv.addWidget(self.batch)
+        adv.addWidget(self.context_chars)
+        adv.addWidget(self.num_ctx)
+        form.addRow("Réglages avancés", adv)
+        form.addRow("", bench)
 
         cap = QLabel("INDEX DE RECHERCHE PAR LE SENS")
         cap.setProperty("role", "overline")
@@ -189,12 +212,16 @@ class AiSettingsDialog(QDialog):
         s.ai_url = self.url.text().strip() or DEFAULT_URL
         s.ai_chat_model = self._model_name(self.chat_model)
         s.ai_embed_model = self._model_name(self.embed_model)
+        s.ai_batch = self.batch.value()
+        s.ai_context_chars = self.context_chars.value()
+        s.ai_num_ctx = self.num_ctx.value()
         self.changed.emit()
         self._update_index_status()
         self.status.setText("Réglages enregistrés.")
 
     def _provider(self, db) -> OllamaSemanticProvider:
-        return OllamaSemanticProvider(db, OllamaClient(self.settings.ai_url), self.settings.ai_embed_model)
+        return OllamaSemanticProvider(db, OllamaClient(self.settings.ai_url), self.settings.ai_embed_model,
+                                      self.settings.ai_batch)
 
     def _update_index_status(self) -> None:
         from database.db_manager import Database
@@ -244,6 +271,63 @@ class AiSettingsDialog(QDialog):
     def _failed(self, msg: str) -> None:
         self._finish()
         self.status.setText(f"<span style='color:{design.current().danger}'>{escape(msg)}</span>")
+
+    # ------------------------------------------------------------------ #
+    # Mesure des performances
+    # ------------------------------------------------------------------ #
+    def start_benchmark(self) -> None:
+        if self._thread is not None and self._thread.isRunning():
+            return
+        self.save()
+        s = self.settings
+        url, embed, chat, batch, num_ctx = s.ai_url, s.ai_embed_model, s.ai_chat_model, s.ai_batch, s.ai_num_ctx
+        self.bench_btn.setEnabled(False)
+        self.index_btn.setEnabled(False)
+        self.bar.show()
+        self.bar.setRange(0, 0)
+
+        def job(db, repo, tick):
+            from services.ai_benchmark import run_benchmark
+            return run_benchmark(db, OllamaClient(url, timeout=600), embed, chat, batch, num_ctx,
+                                 lambda msg: tick(msg, 0, 0))
+
+        def progress(label, _i, _n):
+            self.status.setText(escape(label))
+
+        def done(result) -> None:
+            from services.ai_benchmark import report_text
+            self.bench_btn.setEnabled(True)
+            self._finish()
+            self.status.setText("Mesure terminée.")
+            self.benchmark_result = result
+            self._show_report(report_text(result))
+
+        def failed(msg: str) -> None:
+            self.bench_btn.setEnabled(True)
+            self._failed(msg)
+
+        self._thread, self._worker = run_in_thread(self, self.db_path, job, progress, done, failed)
+
+    def _show_report(self, text: str) -> None:
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Performances de l'IA locale")
+        view = QPlainTextEdit(text)
+        view.setReadOnly(True)
+        copy = QPushButton("Copier")
+        copy.clicked.connect(lambda: QGuiApplication.clipboard().setText(text))
+        close = QPushButton("Fermer")
+        close.setProperty("variant", "primary")
+        close.clicked.connect(dlg.accept)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(copy)
+        row.addWidget(close)
+        lay = QVBoxLayout(dlg)
+        lay.addWidget(view, 1)
+        lay.addLayout(row)
+        dlg.resize(700, 480)
+        dlg.show()
+        self._report_dialog = dlg
 
     def clear_index(self) -> None:
         if QMessageBox.question(self, "Supprimer l'index", "Supprimer tous les vecteurs de la recherche par le "
@@ -298,6 +382,12 @@ class AssistantWindow(QDialog):
         self.sum_btn.setToolTip("Résume la conversation choisie (ou la période), en se concentrant sur la "
                                 "question si elle est saisie")
         self.sum_btn.clicked.connect(self.summarize)
+        self.time_btn = QPushButton("Frise chronologique")
+        icons.bind(self.time_btn, "timeline", "muted", 16)
+        self.time_btn.setToolTip("Événements datés (rendez-vous, décisions, échéances) de la conversation choisie, "
+                                 "ou d'un sujet saisi dans le champ de question, avec leurs sources")
+        self.time_btn.clicked.connect(self.timeline)
+        self.question.textChanged.connect(lambda *_: self._update_buttons())
         settings_btn = QPushButton("Réglages…")
         icons.bind(settings_btn, "filters", "muted", 16)
         settings_btn.clicked.connect(self.open_settings)
@@ -310,6 +400,7 @@ class AssistantWindow(QDialog):
         row2.addWidget(self.date_to)
         row2.addStretch(1)
         row2.addWidget(self.sum_btn)
+        row2.addWidget(self.time_btn)
         row2.addWidget(settings_btn)
         self.bar = QProgressBar()
         self.bar.setRange(0, 0)
@@ -351,6 +442,8 @@ class AssistantWindow(QDialog):
         busy = self._thread is not None and self._thread.isRunning()
         self.ask_btn.setEnabled(ready and not busy)
         self.sum_btn.setEnabled(ready and not busy and self.scope.currentData() is not None)
+        self.time_btn.setEnabled(ready and not busy and (self.scope.currentData() is not None
+                                                         or bool(self.question.text().strip())))
 
     def settings_changed(self) -> None:
         self._intro()
@@ -363,14 +456,15 @@ class AssistantWindow(QDialog):
                           "(cela peut prendre de quelques secondes à quelques minutes selon l'ordinateur)</p>")
         s = self.settings
         client_url, chat, embed = s.ai_url, s.ai_chat_model, s.ai_embed_model
+        batch, ctx_chars, num_ctx = s.ai_batch, s.ai_context_chars, s.ai_num_ctx
 
         def run(db, repo, tick):
             from database.search_engine import SearchEngine
             client = OllamaClient(client_url, timeout=600)
             engine = SearchEngine(db)
             if embed:
-                engine.semantic = OllamaSemanticProvider(db, client, embed)
-            return job(Assistant(db, repo, client, chat, engine))
+                engine.semantic = OllamaSemanticProvider(db, client, embed, batch)
+            return job(Assistant(db, repo, client, chat, engine, ctx_chars, num_ctx))
 
         self._thread, self._worker = run_in_thread(self, self.db_path, run, lambda *a: None, self._done, self._failed)
         self._update_buttons()
@@ -389,6 +483,13 @@ class AssistantWindow(QDialog):
         topic, a, b = self.question.text().strip(), self.date_from.value(), self.date_to.value()
         self._start(lambda asst: asst.summarize(conv, a, b, topic))
 
+    def timeline(self) -> None:
+        conv = self.scope.currentData()
+        topic, a, b = self.question.text().strip(), self.date_from.value(), self.date_to.value()
+        if conv is None and not topic:
+            return
+        self._start(lambda asst: asst.timeline(conv, a, b, topic))
+
     def _failed(self, msg: str) -> None:
         self.bar.hide()
         t = design.current()
@@ -396,11 +497,61 @@ class AssistantWindow(QDialog):
         self._thread = None
         self._update_buttons()
 
-    def _done(self, ans: AssistantAnswer) -> None:
+    def _done(self, ans) -> None:
         self.bar.hide()
         self._thread = None
         self._update_buttons()
-        self.show_answer(ans)
+        if isinstance(ans, TimelineResult):
+            self.show_timeline(ans)
+        else:
+            self.show_answer(ans)
+
+    def _sources_html(self, sources, valid: set[int]) -> list[str]:
+        t = design.current()
+        parts = [f"<h4 style='margin-top:18px'>Messages transmis au modèle ({len(sources)})</h4>"]
+        for s in sources:
+            dt = parse_iso(s.date_local)
+            when = dt.strftime("%d/%m/%Y %H:%M") if dt else ""
+            weight = "font-weight:600;" if s.n in valid else ""
+            parts.append(
+                f"<p style='margin:3px 0; {weight}'><a href='src:{s.n}' style='color:{t.accent_text}; "
+                f"text-decoration:none'>[{s.n}]</a> <span style='color:{t.muted}'>{escape(when)} · "
+                f"{escape(s.conversation_name)} · {escape(s.sender or '—')}</span><br>"
+                f"{escape(s.text[:300])}</p>")
+        return parts
+
+    def show_timeline(self, res: TimelineResult) -> None:
+        """Frise : une ligne par événement, sources cliquables, événements non sourcés signalés."""
+        self.answer = res
+        t = design.current()
+        if not res.sources:
+            self.view.setHtml(f"<p style='color:{t.warning}'>Aucun message dans cette sélection.</p>")
+            self.footer.clear()
+            return
+        parts = []
+        if res.events:
+            parts.append("<table cellspacing='0' cellpadding='6' width='100%'>")
+            for ev in res.events:
+                links = "".join(f"<a href='src:{n}' style='color:{t.accent_text}; text-decoration:none'>[{n}]</a>"
+                                for n in ev.cited)
+                links += "".join(f"<span style='color:{t.danger}'>[{n}?]</span>" for n in ev.invalid)
+                warn = "" if ev.sourced else f" <span style='color:{t.danger}'>⚠ non sourcé</span>"
+                parts.append(f"<tr><td style='color:{t.accent_text}; white-space:nowrap; font-weight:600; "
+                             f"border-left:3px solid {t.accent}'>{escape(ev.date)}</td><td>{escape(ev.label)}{warn}"
+                             f"</td><td style='white-space:nowrap'>{links}</td></tr>")
+            parts.append("</table>")
+        elif res.unparsed:
+            parts.append(f"<p style='color:{t.warning}'>Le modèle n'a pas respecté le format attendu ; sa réponse "
+                         "brute est affichée ci-dessous.</p><pre style='white-space:pre-wrap'>"
+                         f"{escape(res.raw)}</pre>")
+        else:
+            parts.append(f"<p style='color:{t.warning}'>Aucun événement daté trouvé dans ces messages.</p>")
+        cited = {n for ev in res.events for n in ev.cited}
+        parts += self._sources_html(res.sources, cited)
+        self.view.setHtml("".join(parts))
+        extra = f" · {res.truncated} message(s) non transmis (échantillon régulier)" if res.truncated else ""
+        self.footer.setText(f"Frise générée localement par {res.model} · sélection : {res.retrieval}{extra}. Les dates "
+                            "proviennent du modèle : vérifiez-les dans les messages cités.")
 
     def show_answer(self, ans: AssistantAnswer) -> None:
         self.answer = ans
@@ -420,16 +571,7 @@ class AssistantWindow(QDialog):
         if ans.insufficient:
             parts.append(f"<p style='color:{t.warning}'>Information insuffisante dans les messages trouvés.</p>")
         if ans.sources:
-            parts.append(f"<h4 style='margin-top:18px'>Messages transmis au modèle ({len(ans.sources)})</h4>")
-            for s in ans.sources:
-                dt = parse_iso(s.date_local)
-                when = dt.strftime("%d/%m/%Y %H:%M") if dt else ""
-                weight = "font-weight:600;" if s.n in valid else ""
-                parts.append(
-                    f"<p style='margin:3px 0; {weight}'><a href='src:{s.n}' style='color:{t.accent_text}; "
-                    f"text-decoration:none'>[{s.n}]</a> <span style='color:{t.muted}'>{escape(when)} · "
-                    f"{escape(s.conversation_name)} · {escape(s.sender or '—')}</span><br>"
-                    f"{escape(s.text[:300])}</p>")
+            parts += self._sources_html(ans.sources, valid)
         self.view.setHtml("".join(parts))
         extra = f" · {ans.truncated} message(s) non transmis (conversation longue, échantillon régulier)" \
             if ans.truncated else ""

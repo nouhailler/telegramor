@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Telegram Archive Explorer
+GenericName=Explorateur d'archives Telegram
+Comment=Parcourir et rechercher dans des exports Telegram (HTML ou JSON), hors ligne
+Exec=telegram-archive-explorer
+Icon=io.github.nouhailler.Telegramor
+Terminal=false
+Categories=Office;Utility;
+Keywords=telegram;archive;export;recherche;
+StartupWMClass=telegram-archive-explorer

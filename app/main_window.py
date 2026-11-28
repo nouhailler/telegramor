@@ -34,7 +34,7 @@ from .settings import ZOOM_STEPS, AppSettings
 from .styles import apply_theme, theme_for
 
 APP_NAME = "Telegram Archive Explorer"
-APP_VERSION = "1.4"
+APP_VERSION = "1.5"
 ICON_PATH = Path(__file__).parent / "resources" / "icon.svg"
 
 
@@ -138,11 +138,13 @@ class NavRail(QFrame):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, db_path: Path | None = None, settings: AppSettings | None = None) -> None:
+    def __init__(self, db_path: Path | None = None, settings: AppSettings | None = None, vault=None) -> None:
         super().__init__()
         self.setWindowTitle(APP_NAME)
         self.settings = settings or AppSettings()
-        self.db = Database(db_path)
+        self.vault = vault                      # bibliothèque protégée ouverte (services.vault.Vault)
+        self.db = Database(vault.working if vault is not None else db_path)
+        self.library_path = vault.db_path if vault is not None else Path(self.db.path)
         self.repo = LibraryRepository(self.db)
         self.personal = PersonalData(self.db)
         self.theme = theme_for(self.settings.dark_mode)
@@ -245,6 +247,7 @@ class MainWindow(QMainWindow):
         self._update_thread = None
         self._assistant = None
         self.setup_ai()
+        self._setup_security()
         QTimer.singleShot(1500, self._startup_checks)
 
     # ================================================================== #
@@ -353,7 +356,7 @@ class MainWindow(QMainWindow):
         mb = self.menuBar()
         m = mb.addMenu("&Fichier")
         self._add(m, "Importer un &dossier d'export…", self.import_directory, "Ctrl+O")
-        self._add(m, "Importer des fichiers &HTML…", self.import_files, "Ctrl+Shift+O")
+        self._add(m, "Importer des fichiers &HTML ou JSON…", self.import_files, "Ctrl+Shift+O")
         self._add(m, "&Bibliothèque des archives…", self.open_library, "Ctrl+L")
         self._add(m, "&Galerie multimédia…", self.open_gallery, "Ctrl+M")
         self._add(m, "&Statistiques…", self.open_statistics, "Ctrl+Shift+S")
@@ -361,8 +364,11 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._add(m, "&Exporter la conversation…", self.export_conversation, "Ctrl+E")
         self._add(m, "Imprimer la conversation…", self.print_conversation, "Ctrl+P")
+        self._add(m, "Dossier de &preuve…", self.open_evidence)
         m.addSeparator()
         self._add(m, "Sauvegarde et restauration…", self.open_backup)
+        self._add(m, "Protection par mot de passe…", self.open_protection)
+        self.act_lock = self._add(m, "&Verrouiller", self.lock, "Ctrl+Shift+L")
         self._add(m, "Diagnostic de la bibliothèque…", self.open_diagnostics)
         self._add(m, "Fichiers identiques…", self.open_duplicates)
         m.addSeparator()
@@ -411,6 +417,9 @@ class MainWindow(QMainWindow):
         r.addSeparator()
         self._add(r, "Assistant &local (Ollama)…", self.open_assistant, "Ctrl+J")
         self._add(r, "IA locale : réglages et index…", self.open_ai_settings)
+        r.addSeparator()
+        self._add(r, "Texte des images et transcriptions…", self.open_media_text)
+        self._add(r, "&Liens, contacts et documents…", self.open_entities, "Ctrl+Shift+K")
 
         h = mb.addMenu("Aid&e")
         self._add(h, "&Raccourcis clavier", self.show_shortcuts, "F1")
@@ -523,6 +532,7 @@ class MainWindow(QMainWindow):
             dlg = self.library_dialog = ArchiveLibraryDialog(self.repo, self)
             dlg.import_requested.connect(self.import_directory)
             dlg.reindex_requested.connect(lambda src: self.run_import([src], ask=False))
+            dlg.update_requested.connect(self.update_archive)
             dlg.library_changed.connect(self.refresh_library)
             dlg.show_report.connect(lambda title, text: ReportDialog(text, dlg, title).exec())
         self.library_dialog.refresh()
@@ -564,9 +574,9 @@ class MainWindow(QMainWindow):
             self.run_import([d])
 
     def import_files(self) -> None:
-        files, _ = QFileDialog.getOpenFileNames(self, "Choisir des fichiers HTML d'export",
+        files, _ = QFileDialog.getOpenFileNames(self, "Choisir des fichiers d'export (HTML ou JSON)",
                                                 self.settings.last_import_dir or str(Path.home()),
-                                                "Pages HTML (*.html *.htm)")
+                                                "Exports Telegram (*.html *.htm *.json)")
         if files:
             self.settings.last_import_dir = str(Path(files[0]).parent)
             self.run_import(files)
@@ -617,6 +627,46 @@ class MainWindow(QMainWindow):
         self._import_thread = None
         self._import_worker = None
 
+    def update_archive(self, old_id: int, folder: str | None = None) -> None:
+        """Mise à jour d'une archive avec un export plus récent des mêmes conversations."""
+        old = self.repo.get_archive(old_id)
+        if old is None:
+            return
+        if folder is None:
+            folder = QFileDialog.getExistingDirectory(
+                self, f"Export plus récent pour « {old.name} »", self.settings.last_import_dir or str(Path.home()))
+        if not folder:
+            return
+        if str(Path(folder).resolve()) == old.source_path:
+            self.run_import([folder], ask=False)           # même dossier : simple réindexation
+            return
+        self.settings.last_import_dir = str(Path(folder).parent)
+        self._pending_update = (old_id, str(Path(folder).resolve()))
+        self.run_import([folder], ask=False)
+
+    def _finish_update(self) -> None:
+        old_id, new_source = self._pending_update
+        self._pending_update = None
+        new = next((a for a in self.repo.list_archives() if a.source_path == new_source), None)
+        old = self.repo.get_archive(old_id)
+        if new is None or old is None:
+            return
+        cmp = self.repo.compare_archives(old_id, new.id)
+        text = (f"Export plus récent ajouté : {cmp['only_new']} nouveau(x) message(s).\n"
+                "Favoris, notes, collections, transcriptions et index sont conservés.")
+        if cmp["only_old"]:
+            QMessageBox.information(self, "Mise à jour", text + f"\n\n{cmp['only_old']} message(s) ne figurent "
+                                    f"que dans l'ancien export « {old.name} » (supprimés depuis dans Telegram ?) : "
+                                    "les deux archives sont conservées pour ne rien perdre.")
+            return
+        if QMessageBox.question(self, "Mise à jour", text + f"\n\nL'ancien export « {old.name} » ne contient aucun "
+                                "message absent du nouveau. Le retirer de la bibliothèque ? (ses fichiers ne sont "
+                                "pas supprimés)") == QMessageBox.Yes:
+            self.repo.delete_archive(old_id)
+            self.refresh_library()
+            if self.library_dialog is not None and self.library_dialog.isVisible():
+                self.library_dialog.refresh()
+
     @Slot(list)
     def _on_import_finished(self, reports: list) -> None:
         self._end_import()
@@ -626,9 +676,12 @@ class MainWindow(QMainWindow):
         self.last_import_reports = reports
         if reports:
             self.show_import_report("\n\n".join(r[1] for r in reports))
+        if getattr(self, "_pending_update", None):
+            self._finish_update()
 
     @Slot(str)
     def _on_import_failed(self, err: str) -> None:
+        self._pending_update = None
         self._end_import()
         QMessageBox.critical(self, "Échec de l'importation", err[:3000])
         self.refresh_library()
@@ -824,7 +877,9 @@ class MainWindow(QMainWindow):
                 ("Reprendre la lecture (premier message non consulté)", "Ctrl+R"),
                 ("Exporter / imprimer la conversation", "Ctrl+E / Ctrl+P"),
                 ("Favori, note, collection, fil de discussion", "clic droit sur un message"),
-                ("Assistant local (Ollama, facultatif)", "Ctrl+J")]
+                ("Assistant local (Ollama, facultatif)", "Ctrl+J"),
+                ("Liens, contacts et documents", "Ctrl+Maj+K"),
+                ("Verrouiller (bibliothèque protégée par mot de passe)", "Ctrl+Maj+L")]
         html = "<table cellspacing='6'>" + "".join(
             f"<tr><td>{a}</td><td><b>{k}</b></td></tr>" for a, k in rows) + "</table>"
         box = QMessageBox(self)
@@ -964,13 +1019,19 @@ class MainWindow(QMainWindow):
 
     def open_backup(self) -> None:
         from ui.tools_dialogs import BackupDialog
-        dlg = BackupDialog(self.db, self.settings.file_path(), APP_VERSION, self)
+        dlg = BackupDialog(self.db, self.settings.file_path(), APP_VERSION, self, vault=self.vault)
         dlg.personal_restored.connect(lambda: (self.message_view.reload(), self._refresh_personal_window()))
-        dlg.library_restore_requested.connect(lambda path: (dlg.close(), self.restore_library(path)))
+        dlg.library_restore_requested.connect(lambda path: (self.restore_library(path), dlg.close()))
         dlg.exec()
 
     def restore_library(self, path: str) -> None:
         from services import backup
+        if self.vault is not None:
+            QMessageBox.information(self, "Restaurer la bibliothèque",
+                                    "La bibliothèque est protégée par mot de passe. Retirez d'abord la protection "
+                                    "(Fichier › Protection par mot de passe), restaurez, puis réactivez-la. Les "
+                                    "données personnelles, elles, peuvent être restaurées directement.")
+            return
         if QMessageBox.question(self, "Restaurer la bibliothèque",
                                 "La bibliothèque actuelle va être remplacée par celle de la sauvegarde (elle est "
                                 "conservée à côté), puis Telegramor redémarrera. Continuer ?") != QMessageBox.Yes:
@@ -978,13 +1039,16 @@ class MainWindow(QMainWindow):
         db_path = Path(self.db.path)
         self.settings.sync()
         self.db.close()
+        from services.vault import discard_if_temporary
         try:
             kept = backup.restore_library(Path(path), db_path, self.settings.file_path())
         except backup.BackupError as exc:
+            discard_if_temporary(path)
             self.db = Database(db_path)                 # la bibliothèque d'origine est intacte
             QMessageBox.critical(self, "Restauration impossible", str(exc))
             self._restart()
             return
+        discard_if_temporary(path)
         QMessageBox.information(self, "Restauration terminée",
                                 f"Bibliothèque restaurée. L'ancienne est conservée ici :\n{kept}\n\n"
                                 "Telegramor va redémarrer.")
@@ -1051,7 +1115,8 @@ class MainWindow(QMainWindow):
         s = self.settings
         if s.ai_enabled and s.ai_embed_model:
             try:
-                self.engine.semantic = OllamaSemanticProvider(self.db, OllamaClient(s.ai_url), s.ai_embed_model)
+                self.engine.semantic = OllamaSemanticProvider(self.db, OllamaClient(s.ai_url), s.ai_embed_model,
+                                                              s.ai_batch)
             except OllamaError:
                 self.engine.semantic = None
         self.search_panel.filters.set_semantic_available(self.engine.semantic_available)
@@ -1079,6 +1144,31 @@ class MainWindow(QMainWindow):
         self._assistant.show()
         self._assistant.raise_()
 
+    def _conversation_choices(self) -> list[tuple[str, str]]:
+        return sorted(((c.id, c.name) for c in self.repo.list_conversations()), key=lambda x: x[1].casefold())
+
+    def open_media_text(self) -> None:
+        from ui.media_text_dialog import MediaTextDialog
+        current = self.message_view.conv.id if self.message_view.conv else None
+        dlg = MediaTextDialog(self.settings, Path(self.db.path), self._conversation_choices(), current, self)
+        dlg.changed.connect(self.message_view.reload)
+        dlg.show()
+        self._media_text = dlg
+
+    def open_evidence(self) -> None:
+        from ui.evidence_dialog import EvidenceDialog
+        current = self.message_view.conv.id if self.message_view.conv else None
+        EvidenceDialog(self.repo, self.personal, APP_VERSION, self._conversation_choices(), current,
+                       self.vault, self).exec()
+
+    def open_entities(self) -> None:
+        from ui.entities_window import EntitiesWindow
+        current = self.message_view.conv.id if self.message_view.conv else None
+        w = EntitiesWindow(Path(self.db.path), self._conversation_choices(), current, self)
+        w.go_to.connect(self._go_to_message)
+        w.show()
+        self._entities = w
+
     def _startup_checks(self) -> None:
         """Composants facultatifs absents (signalés une fois par version) et mise à jour hebdomadaire."""
         from services import dependencies, update_check
@@ -1093,11 +1183,129 @@ class MainWindow(QMainWindow):
             self.check_updates(manual=False)
 
     # ================================================================== #
+    # Protection par mot de passe et verrouillage automatique
+    # ================================================================== #
+
+    def _setup_security(self) -> None:
+        import time
+        self._locked = False
+        self._last_activity = time.monotonic()
+        self.act_lock.setEnabled(self.vault is not None)
+        if self.vault is None:
+            return
+        QApplication.instance().installEventFilter(self)
+        self._security_timer = QTimer(self)
+        self._security_timer.setInterval(30_000)
+        self._security_timer.timeout.connect(self._security_tick)
+        self._security_timer.start()
+        self._last_save = time.monotonic()
+        self.setWindowTitle(f"{APP_NAME} 🔒")
+
+    def _stop_security(self) -> None:
+        timer = getattr(self, "_security_timer", None)
+        if timer is not None:
+            timer.stop()
+            QApplication.instance().removeEventFilter(self)
+
+    def eventFilter(self, obj, ev) -> bool:  # noqa: N802
+        from PySide6.QtCore import QEvent
+        if ev.type() in (QEvent.KeyPress, QEvent.MouseButtonPress, QEvent.MouseMove, QEvent.Wheel):
+            import time
+            self._last_activity = time.monotonic()
+        return False
+
+    def _security_tick(self) -> None:
+        import time
+        now = time.monotonic()
+        minutes = self.settings.lock_minutes
+        if minutes and not self._locked and now - self._last_activity > minutes * 60:
+            self.lock()
+        elif not self._locked and now - self._last_save > 300:
+            self.save_vault()
+
+    def save_vault(self) -> None:
+        import time
+        if self.vault is None or not self.vault.modified():
+            return
+        try:
+            self.vault.save(self.db.conn)
+            self._last_save = time.monotonic()
+        except Exception as exc:
+            self.statusBar().showMessage(f"Rechiffrement de la bibliothèque impossible : {exc}", 15000)
+
+    def lock(self) -> None:
+        if self.vault is None or self._locked:
+            return
+        from ui.security_dialogs import LockDialog
+        self._locked = True
+        self.save_vault()
+        app = QApplication.instance()
+        hidden = [w for w in app.topLevelWidgets() if w.isVisible()]
+        for w in hidden:
+            w.hide()
+        dlg = LockDialog(self.vault)
+        result = dlg.exec()
+        self._locked = False
+        import time
+        self._last_activity = time.monotonic()
+        if result == 2:                          # « Quitter Telegramor »
+            self.close()
+            return
+        for w in hidden:
+            w.show()
+
+    def open_protection(self) -> None:
+        from ui.security_dialogs import ProtectionDialog
+        dlg = ProtectionDialog(self.vault, self.settings.lock_minutes, self)
+        dlg.protect_requested.connect(self._protect_library)
+        dlg.unprotect_requested.connect(self._unprotect_library)
+        dlg.password_changed.connect(lambda pw: self.vault.change_password(pw, self.db.conn))
+        dlg.lock_requested.connect(self.lock)
+        dlg.lock_delay_changed.connect(lambda v: setattr(self.settings, "lock_minutes", v))
+        dlg.exec()
+
+    def _protect_library(self, password: str) -> None:
+        from services import vault
+        self.message_view._emit_position()
+        self.settings.sync()
+        self.db.close()
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            vault.protect(self.library_path, password)
+        except (vault.VaultError, OSError) as exc:
+            QApplication.restoreOverrideCursor()
+            self.db = Database(self.library_path)
+            QMessageBox.critical(self, "Protection", f"La protection n'a pas pu être activée :\n{exc}")
+            self._restart()
+            return
+        QApplication.restoreOverrideCursor()
+        QMessageBox.information(self, "Protection activée", "La bibliothèque est chiffrée. Telegramor va "
+                                "redémarrer et vous demander le mot de passe.")
+        self._restart()
+
+    def _unprotect_library(self) -> None:
+        self.message_view._emit_position()
+        self.settings.sync()
+        self.db.close()
+        try:
+            self.vault.unprotect()
+        except Exception as exc:
+            self.db = Database(self.vault.working)
+            QMessageBox.critical(self, "Protection", f"La protection n'a pas pu être retirée :\n{exc}")
+            return
+        self.vault = None
+        QMessageBox.information(self, "Protection retirée", "La bibliothèque est de nouveau enregistrée en clair. "
+                                "Telegramor va redémarrer.")
+        self._restart()
+
+    # ================================================================== #
 
     def closeEvent(self, e) -> None:  # noqa: N802
         if getattr(self, "_skip_save", False):          # redémarrage après restauration
+            self._stop_security()
             super().closeEvent(e)
             return
+        self._stop_security()
         self.message_view._emit_position()
         self.settings.save_window_state(self.saveGeometry(), self.splitter.saveState())
         self.settings.sync()
@@ -1109,6 +1317,12 @@ class MainWindow(QMainWindow):
         if self._update_thread is not None and self._update_thread.isRunning():
             self._update_thread.wait(9000)
         self.db.close()
+        if self.vault is not None:              # rechiffre puis efface la copie de travail
+            try:
+                self.vault.close(save=True)
+            except Exception as exc:  # jamais silencieux : la copie de travail est conservée
+                QMessageBox.critical(self, "Protection", f"Le rechiffrement de la bibliothèque a échoué :\n{exc}"
+                                     f"\n\nLa copie de travail est conservée : {self.vault.working}")
         super().closeEvent(e)
 
 
@@ -1131,7 +1345,17 @@ def run_gui(argv: list[str], db_path: Path | None = None) -> int:
     if f.pointSizeF() < 10:
         f.setPointSizeF(10)
         app.setFont(f)
-    win = MainWindow(db_path)
+    from database.db_manager import default_db_path
+    from services import vault as vault_mod
+    real = Path(db_path) if db_path else default_db_path()
+    opened = None
+    if vault_mod.is_protected(real):
+        from ui.security_dialogs import UnlockDialog
+        dlg = UnlockDialog(real)
+        if dlg.exec() != QDialog.Accepted or dlg.vault is None:
+            return 0
+        opened = dlg.vault
+    win = MainWindow(db_path, vault=opened)
     win.show()
     return app.exec()
 

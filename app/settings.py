@@ -165,6 +165,84 @@ class AppSettings:
     def ai_embed_model(self, v: str) -> None:
         self.s.setValue("ai/embed_model", v)
 
+    # Réglages avancés (ajustables après la mesure des performances)
+    @property
+    def ai_batch(self) -> int:
+        return int(self.s.value("ai/batch", 32, type=int))
+
+    @ai_batch.setter
+    def ai_batch(self, v: int) -> None:
+        self.s.setValue("ai/batch", int(v))
+
+    @property
+    def ai_context_chars(self) -> int:
+        return int(self.s.value("ai/context_chars", 9000, type=int))
+
+    @ai_context_chars.setter
+    def ai_context_chars(self, v: int) -> None:
+        self.s.setValue("ai/context_chars", int(v))
+
+    @property
+    def ai_num_ctx(self) -> int:
+        return int(self.s.value("ai/num_ctx", 8192, type=int))
+
+    @ai_num_ctx.setter
+    def ai_num_ctx(self, v: int) -> None:
+        self.s.setValue("ai/num_ctx", int(v))
+
+    # -- Texte des médias : OCR et transcription (locaux, facultatifs) ------- #
+    def _str(self, key: str, default: str = "") -> str:
+        return str(self.s.value(key, default))
+
+    @property
+    def whisper_backend(self) -> str:          # 'auto' | 'faster' | 'cpp'
+        return self._str("media_text/whisper_backend", "auto")
+
+    @whisper_backend.setter
+    def whisper_backend(self, v: str) -> None:
+        self.s.setValue("media_text/whisper_backend", v)
+
+    @property
+    def whisper_model(self) -> str:
+        return self._str("media_text/whisper_model", "small")
+
+    @whisper_model.setter
+    def whisper_model(self, v: str) -> None:
+        self.s.setValue("media_text/whisper_model", v)
+
+    @property
+    def whisper_cpp_model(self) -> str:
+        return self._str("media_text/whisper_cpp_model", "")
+
+    @whisper_cpp_model.setter
+    def whisper_cpp_model(self, v: str) -> None:
+        self.s.setValue("media_text/whisper_cpp_model", v)
+
+    @property
+    def whisper_language(self) -> str:         # '' = détection automatique
+        return self._str("media_text/whisper_language", "fr")
+
+    @whisper_language.setter
+    def whisper_language(self, v: str) -> None:
+        self.s.setValue("media_text/whisper_language", v)
+
+    @property
+    def whisper_allow_download(self) -> bool:
+        return self.s.value("media_text/whisper_allow_download", False, type=bool)
+
+    @whisper_allow_download.setter
+    def whisper_allow_download(self, v: bool) -> None:
+        self.s.setValue("media_text/whisper_allow_download", bool(v))
+
+    # -- Protection par mot de passe ---------------------------------------- #
+    @property
+    def lock_minutes(self) -> int:
+        return int(self.s.value("security/lock_minutes", 15, type=int))
+
+    @lock_minutes.setter
+    def lock_minutes(self, v: int) -> None:
+        self.s.setValue("security/lock_minutes", int(v))
+
     # -- Composants facultatifs : signalés une fois par version ------------- #
     @property
     def deps_notified(self) -> str:

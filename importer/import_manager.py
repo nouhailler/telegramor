@@ -126,6 +126,10 @@ def _stitch(results: list[FileParseResult]) -> tuple[list[Message], list[Anomaly
 
 def import_path(path: str | Path, progress: ProgressCallback | None = None,
                 check_media: bool = True) -> ImportResult:
+    from .telegram_json_parser import find_json_export
+    json_file = find_json_export(Path(path))
+    if json_file is not None:
+        return import_json(json_file, progress, check_media)
     root, sources = archive_detector.detect(path)
     conversations: list[Conversation] = []
     anomalies: list[Anomaly] = []
@@ -172,6 +176,26 @@ def import_path(path: str | Path, progress: ProgressCallback | None = None,
     if progress:
         progress(total_files, total_files, "terminé")
     report = ImportReport.build(str(root), conversations, files_parsed, blocks_detected, anomalies)
+    return ImportResult(root, conversations, report)
+
+
+def import_json(json_file: Path, progress: ProgressCallback | None = None,
+                check_media: bool = True) -> ImportResult:
+    """Export Telegram Desktop au format JSON (result.json)."""
+    from .telegram_json_parser import parse_json_export
+    root = Path(json_file).resolve().parent
+    if progress:
+        progress(0, 1, Path(json_file).name)
+    conversations, anomalies, count = parse_json_export(json_file, root)
+    if not conversations:
+        anomalies.append(Anomaly("NO_CONVERSATION", "Aucune conversation dans ce fichier JSON", severity="erreur"))
+    for conv in conversations:
+        anomalies.extend(_check_conversation(conv))
+        if check_media:
+            anomalies.extend(media_scanner.scan_conversation(conv, root))
+    if progress:
+        progress(1, 1, "terminé")
+    report = ImportReport.build(str(root), conversations, 1, count, anomalies)
     return ImportResult(root, conversations, report)
 
 

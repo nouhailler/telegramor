@@ -50,8 +50,8 @@ Priority: optional
 Architecture: all
 Installed-Size: $SIZE
 Depends: python3 (>= 3.11), python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, python3-bs4, python3-lxml
-Recommends: python3-pyside6.qtmultimedia, python3-pyside6.qtmultimediawidgets, python3-pyside6.qtprintsupport, qt6-svg-plugins, qt6-translations-l10n
-Suggests: python3-numpy
+Recommends: python3-pyside6.qtmultimedia, python3-pyside6.qtmultimediawidgets, python3-pyside6.qtprintsupport, qt6-svg-plugins, qt6-translations-l10n, python3-cryptography
+Suggests: python3-numpy, tesseract-ocr, tesseract-ocr-fra, ffmpeg
 Maintainer: nouhailler <nouhailler@users.noreply.github.com>
 Homepage: https://github.com/nouhailler/telegramor
 Description: explorateur local d'exports HTML de Telegram

@@ -166,8 +166,8 @@ Les nouvelles entrées sont seulement ajoutées.
 |---|---|---|
 | Recherche sémantique | Reportée en 1.3 faute de modèle d'embeddings pour la valider. **Réalisée en 1.4** avec Ollama, sur décision de l'utilisateur (voir le complément ci-dessous). | Réalisé en 1.4 |
 | IA locale (Ollama) | Reportée en 1.3. **Réalisée en 1.4** (assistant avec sources). L'utilisateur a écarté toute IA en ligne (OpenRouter), ses archives étant confidentielles. | Réalisé en 1.4 |
-| Transcription audio et vidéo | Priorité P3. whisper.cpp n'est pas installé ; même raisonnement. | Reporté |
-| AppImage, Flatpak | Priorité P3. Les outils (`appimagetool`, `flatpak-builder`) sont absents de l'environnement, donc aucune construction n'est vérifiable. Un manifeste non testé contredirait l'exigence « documenté et reproductible ». Le `.deb` reste la cible prioritaire. | Reporté |
+| Transcription audio et vidéo | Priorité P3. whisper.cpp n'est pas installé ; même raisonnement. | Réalisé en 1.5 (moteurs simulés) |
+| AppImage, Flatpak | Priorité P3. Les outils (`appimagetool`, `flatpak-builder`) sont absents de l'environnement, donc aucune construction n'est vérifiable. Le `.deb` reste la cible prioritaire. | Fichiers fournis en 1.5, non construits |
 | Catégories de favoris | Les collections remplissent ce rôle sans second mécanisme de regroupement. | Non applicable |
 | Semaine dans la chronologie, filtres de la chronologie | La chronologie (années, mois, jours) et la carte jour × heure couvrent l'essentiel ; la période et la comparaison sont ajoutées aux statistiques. | Reporté |
 | Filtre « collection » dans la galerie | Les collections s'affichent avec leurs médias dans *Mon espace*, et la galerie y ajoute des éléments. | Reporté |
@@ -389,7 +389,7 @@ de test). Le rendu sur l'écran de l'utilisateur reste à vérifier.
 | Annotations | Absentes | Créées, avec recherche FTS | `test_personal`, `test_ui_v13` | Validé |
 | Collections | Absentes | Créées (messages et médias) | `test_personal`, `test_ui_v13` | Validé |
 | Détection des doublons | Partielle (messages, HTML) | SHA-256 des médias, groupes, galerie | `test_services_v13`, `test_ui_v13` | Validé |
-| Transcription | Absente | — | — | Reporté |
+| Transcription | Absente | faster-whisper ou whisper.cpp locaux, texte cherchable et affiché (1.5) | `test_media_text` (exécutables simulés) | Partiellement validé (à tester avec un vrai moteur) |
 | Marqueurs de lecture | Partiels (position INI) | Repère, reprise, marquage, réinitialisation | `test_personal`, `test_ui_v13` | Validé |
 | Fils de discussion | Partiels | Vue du fil, parent absent signalé | `test_personal`, `test_ui_v13` | Validé |
 | Exports et impression | Partiels (copie de médias) | HTML, PDF, Markdown, JSON, impression | `test_services_v13`, `test_ui_v13` | Partiellement validé (impression papier non testée) |
@@ -397,7 +397,14 @@ de test). Le rendu sur l'écran de l'utilisateur reste à vérifier.
 | Comparaisons statistiques | Absentes | Deux portées, normalisation par la durée | `test_statistics`, `test_ui_v13` | Validé |
 | IA locale | Absente | Assistant Ollama : questions, résumés, sources citées et vérifiées (1.4) | `test_ai_local`, `test_ui_v13` (Ollama simulé) | Partiellement validé (à tester avec un vrai Ollama) |
 | Diagnostic | Partiel (par archive) | Diagnostic global, rapport exportable | `test_services_v13`, `test_ui_v13` | Validé |
-| Sauvegarde et restauration | Absentes | ZIP vérifié, 3 modes de restauration | `test_services_v13`, `test_ui_v13` | Validé |
+| Sauvegarde et restauration | Absentes | ZIP vérifié, 3 modes de restauration ; sauvegardes chiffrées (1.5) | `test_services_v13`, `test_ui_v13`, `test_security` | Validé |
+| Protection par mot de passe | Absente | Bibliothèque chiffrée AES-256-GCM, verrouillage, CLI (1.5) | `test_security` | Validé (hors écran) |
+| OCR des images | Absent | Tesseract local, texte cherchable et affiché (1.5) | `test_media_text` (exécutable simulé) | Partiellement validé (à tester avec Tesseract) |
+| Liens, contacts, documents | Partiels (liste de liens) | Vue groupée, filtres, export CSV (1.5) | `test_entities`, `test_ui_v15` | Validé |
+| Frise chronologique | Absente | Assistant : événements datés et sourcés (1.5) | `test_ai_local`, `test_ui_v15` (Ollama simulé) | Partiellement validé |
+| Dossier de preuve | Absent | ZIP avec manifeste, pièces, empreintes, contrôle des sources (1.5) | `test_evidence` | Validé |
+| Mise à jour d'une archive | Partielle (fusion multi-archives) | Report des données calculées, retrait proposé de l'ancien export (1.5) | `test_update_archive` | Validé |
+| Import JSON | Absent | `result.json` (conversation ou compte complet), fusion avec le HTML (1.5) | `test_json_import` | Validé (export JSON réel non testé) |
 | Vérification des dépendances | Partielle | Terminal et fenêtre de composants | `test_services_v13`, `test_ui_v13` | Validé |
 | Mises à jour | Absente | Facultative, désactivée par défaut | `test_services_v13` (réseau simulé) | Partiellement validé (pas d'appel réel à GitHub en test) |
 | Packaging alternatif | Absent | Étude seulement | — | Reporté |
@@ -447,3 +454,63 @@ informations confidentielles. Seul Ollama, exécuté localement, est retenu.
 3. Comparer des recherches par le sens avec la recherche plein texte.
 4. Poser des questions dont la réponse est connue. Vérifier les citations
    et le refus de répondre quand l'information manque.
+
+
+## Complément 1.5 : sécurité, médias, exploitation, ouverture
+
+Demande : réaliser dans l'ordre les dix pistes proposées après la 1.4, en
+gardant le principe « tout reste local ». Les essais avec de vrais moteurs
+(Ollama, Tesseract, whisper) se feront sur une machine plus puissante.
+
+### Réalisé
+
+| # | Élément | Description |
+|---|---|---|
+| 1 | Mesure des performances de l'IA | `services/ai_benchmark.py` : vitesse d'indexation, durée estimée, temps de réponse, jetons/s (mesures renvoyées par Ollama), recommandations. Réglages avancés : taille des lots, volume d'extraits, fenêtre de contexte (`num_ctx`). |
+| 2 | Protection par mot de passe | `services/vault.py` : fichier chiffré AES-256-GCM par blocs de 1 Mio (ordre et fin de fichier authentifiés), clé scrypt (N = 2¹⁵). Copie de travail dans `$XDG_RUNTIME_DIR` (mémoire vive), rechiffrée périodiquement, au verrouillage et à la fermeture. Verrouillage après inactivité, changement et retrait du mot de passe, sauvegardes chiffrées, import en ligne de commande. Debian ne fournit pas SQLCipher pour Python : le chiffrement porte sur le fichier, avec `python3-cryptography`. |
+| 3 | OCR | `services/media_text.py` : Tesseract en ligne de commande (fra+eng), bruit filtré. Migration **v5** : table `media_texts` et son index plein texte. |
+| 4 | Transcription | faster-whisper (hors ligne par défaut) ou whisper.cpp + FFmpeg (audio temporaire en mémoire vive). Vidéos sur option. |
+| 3-4 | Recherche et affichage | La recherche globale fusionne les deux index plein texte (meilleur score bm25, sans doublon) et signale l'origine de l'extrait. Le texte est affiché sous le média ; l'assistant le reçoit étiqueté. |
+| 5 | Liens, contacts, documents | `services/entities.py` (tables `message_entities` et `message_entity_scan`, relevé incrémental, normalisation des liens et des numéros français) et `ui/entities_window.py`. |
+| 6 | Frise chronologique | `Assistant.timeline` : format imposé `AAAA-MM-JJ \| événement \| [n]`, lignes analysées, citations vérifiées, événements non sourcés signalés, réponse brute affichée si le format n'est pas respecté. |
+| 7 | Dossier de preuve | `services/evidence.py` : copies exactes (contrôlées par empreinte), manifeste de provenance, contrôle des fichiers HTML d'origine depuis l'importation, `empreintes.sha256`, rapport PDF, empreinte du ZIP. |
+| 8 | Mise à jour d'une archive | Report des vecteurs (si le texte est identique) et des textes de médias (même rang, même type), aussi lors d'une réimportation ; comparaison des deux exports ; retrait proposé de l'ancien seulement s'il n'apporte rien. |
+| 9 | Import JSON | `importer/telegram_json_parser.py` : conversation seule ou compte complet ; dates exactes (`date_unixtime`) et fuseau déduit ; entités de texte en HTML sûr (liens dangereux écartés) ; médias, réactions, événements ; séparateurs de date recréés pour la fusion avec le HTML. |
+| 10 | AppImage, Flatpak | `packaging/appimage/build_appimage.sh`, `packaging/flatpak/…yml`, fichiers `.desktop` et AppStream communs. |
+
+Correction transversale : `run_in_thread` relaie désormais les signaux du
+thread de travail vers le thread de l'interface, quel que soit le rappel
+(fonction ou méthode). Auparavant, un rappel écrit comme une simple fonction
+s'exécutait dans le thread de travail.
+
+### Validation
+
+- 25 nouveaux tests : `test_security`, `test_media_text`, `test_entities`,
+  `test_evidence`, `test_update_archive`, `test_json_import`, `test_ui_v15`,
+  et des compléments à `test_ai_local`.
+- Les moteurs externes sont **simulés** : faux serveur Ollama et faux
+  exécutables `tesseract`, `whisper-cli` et `ffmpeg`, écrits par les tests.
+  Le chemin réel est donc exercé : appel du programme, fichiers temporaires,
+  gestion des erreurs.
+- Aucune donnée réelle : exports fictifs construits par les tests.
+- **Non validé** :
+  - les vrais moteurs (qualité, vitesse) ;
+  - un export JSON réel de Telegram (le format suivi est celui documenté par
+    Telegram Desktop) ;
+  - la construction des AppImage et Flatpak (outils absents, téléchargements
+    nécessaires) ;
+  - l'écran de verrouillage sur un vrai bureau (testé hors écran).
+
+### À vérifier sur la machine de test
+
+1. Recherche › IA locale › *Mesurer les performances*, puis ajuster les
+   réglages avancés.
+2. Fichier › Protection par mot de passe : activer, redémarrer, verrouiller,
+   puis vérifier qu'aucun fichier `bibliotheque.sqlite` en clair ne subsiste.
+3. Installer `tesseract-ocr tesseract-ocr-fra`, puis faster-whisper ou
+   whisper.cpp. Lancer l'OCR et la transcription sur une conversation, puis
+   chercher un mot prononcé dans un vocal.
+4. Exporter une conversation en JSON depuis Telegram Desktop et l'importer
+   par-dessus son export HTML : aucun doublon attendu.
+5. Construire l'AppImage (`./packaging/appimage/build_appimage.sh`) et
+   l'essayer sur une autre distribution.

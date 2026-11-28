@@ -300,6 +300,50 @@ MIGRATIONS: list[list[str]] = [
         )""",
         "CREATE INDEX idx_embeddings_model ON message_embeddings(model)",
     ],
+    # --- v5 : texte extrait des médias (OCR, transcription) et entités -------
+    # Calculés localement et facultativement ; les fichiers d'origine ne sont
+    # jamais modifiés. Une ligne par média traité (texte vide ou erreur
+    # mémorisés pour ne pas recommencer à chaque fois).
+    [
+        """CREATE TABLE media_texts (
+            media_id    INTEGER PRIMARY KEY REFERENCES medias(id) ON DELETE CASCADE,
+            message_pk  INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+            source      TEXT NOT NULL,          -- 'ocr' | 'transcription'
+            engine      TEXT NOT NULL,          -- moteur et modèle utilisés
+            language    TEXT,
+            text        TEXT NOT NULL DEFAULT '',
+            error       TEXT,
+            created_at  TEXT NOT NULL
+        )""",
+        "CREATE INDEX idx_media_texts_message ON media_texts(message_pk)",
+        """CREATE VIRTUAL TABLE media_texts_fts USING fts5(
+            text, content='media_texts', content_rowid='media_id',
+            tokenize='unicode61 remove_diacritics 2'
+        )""",
+        """CREATE TRIGGER media_texts_ai AFTER INSERT ON media_texts BEGIN
+            INSERT INTO media_texts_fts(rowid, text) VALUES (new.media_id, new.text);
+        END""",
+        """CREATE TRIGGER media_texts_ad AFTER DELETE ON media_texts BEGIN
+            INSERT INTO media_texts_fts(media_texts_fts, rowid, text) VALUES ('delete', old.media_id, old.text);
+        END""",
+        """CREATE TRIGGER media_texts_au AFTER UPDATE OF text ON media_texts BEGIN
+            INSERT INTO media_texts_fts(media_texts_fts, rowid, text) VALUES ('delete', old.media_id, old.text);
+            INSERT INTO media_texts_fts(rowid, text) VALUES (new.media_id, new.text);
+        END""",
+        # Liens, adresses e-mail et numéros de téléphone relevés dans les messages
+        """CREATE TABLE message_entities (
+            id          INTEGER PRIMARY KEY,
+            message_pk  INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+            kind        TEXT NOT NULL,          -- 'url' | 'email' | 'phone'
+            value       TEXT NOT NULL,          -- tel qu'écrit
+            normalized  TEXT NOT NULL           -- forme de regroupement
+        )""",
+        "CREATE INDEX idx_entities_kind ON message_entities(kind, normalized)",
+        "CREATE INDEX idx_entities_message ON message_entities(message_pk)",
+        """CREATE TABLE message_entity_scan (
+            message_pk  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE
+        )""",
+    ],
 ]
 
 SCHEMA_VERSION = len(MIGRATIONS)

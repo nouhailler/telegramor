@@ -55,6 +55,18 @@ DEPENDENCIES: list[Dependency] = [
     Dependency("numpy", "NumPy", False, "numpy", "python3-numpy", "python3-numpy", "numpy",
                "Accélère la recherche par le sens (IA locale)",
                "La recherche par le sens reste disponible, mais plus lente sur de grosses bibliothèques."),
+    Dependency("cryptography", "cryptography", False, "cryptography", "python3-cryptography",
+               "python3-cryptography", "cryptography", "Protection de la bibliothèque par mot de passe (chiffrement)",
+               "La protection par mot de passe n'est pas disponible."),
+    Dependency("tesseract", "Tesseract OCR (avec le français)", False, None, "tesseract-ocr tesseract-ocr-fra",
+               "tesseract tesseract-langpack-fra", None, "Lecture du texte contenu dans les images (OCR local)",
+               "Le texte des images n'est pas cherchable.", command="tesseract"),
+    Dependency("ffmpeg", "FFmpeg", False, None, "ffmpeg", "ffmpeg-free", None,
+               "Conversion des messages vocaux et vidéos avant leur transcription",
+               "La transcription n'est pas disponible.", command="ffmpeg"),
+    Dependency("whisper", "faster-whisper (transcription locale)", False, "faster_whisper", "", "",
+               "faster-whisper", "Transcription des messages vocaux et des vidéos, sur cet ordinateur",
+               "Les messages vocaux ne sont pas cherchables (whisper.cpp, s'il est installé, est aussi accepté)."),
     Dependency("svgplugin", "Greffon d'images SVG de Qt", False, None, "qt6-svg-plugins", "qt6-qtsvg", None,
                "Affichage des autocollants et images SVG des exports", "Ces images ne s'affichent pas."),
 ]
@@ -116,10 +128,16 @@ def install_command(statuses: list[DependencyStatus], distro: str | None = None)
     if not todo:
         return ""
     distro = distro or detect_distribution()
-    if distro == "debian":
-        return "sudo apt install " + " ".join(dict.fromkeys(d.debian for d in todo))
-    if distro == "fedora":
-        return "sudo dnf install " + " ".join(dict.fromkeys(d.fedora for d in todo))
+    if distro in ("debian", "fedora"):
+        names = [getattr(d, distro) for d in todo if getattr(d, distro)]
+        tool = "sudo apt install " if distro == "debian" else "sudo dnf install "
+        cmd = (tool + " ".join(dict.fromkeys(names))) if names else ""
+        pip_only = [d.pip for d in todo if not getattr(d, distro) and d.pip]
+        if pip_only:                     # pas de paquet de la distribution : environnement virtuel
+            cmd += ("\n" if cmd else "") + ("# Sans paquet " + ("Debian" if distro == "debian" else "Fedora")
+                                             + " (dans un environnement virtuel) : python3 -m pip install "
+                                             + " ".join(dict.fromkeys(pip_only)))
+        return cmd
     pips = [d.pip for d in todo if d.pip]
     return ("python3 -m pip install " + " ".join(dict.fromkeys(pips))) if pips else ""
 

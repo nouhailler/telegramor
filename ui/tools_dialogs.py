@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QStandardPaths, Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QObject, QStandardPaths, Qt, QThread, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from html import escape
 
@@ -54,14 +54,37 @@ class _Worker(QObject):
         return not self.cancelled
 
 
+class _Relay(QObject):
+    """Reçoit les signaux du thread de travail dans le thread de l'interface : les rappels
+    (y compris de simples fonctions ou lambdas) s'exécutent toujours dans le thread principal."""
+
+    def __init__(self, owner: QObject, on_progress, on_done, on_failed) -> None:
+        super().__init__(owner)
+        self._p, self._d, self._f = on_progress, on_done, on_failed
+
+    @Slot(str, int, int)
+    def progress(self, label: str, i: int, n: int) -> None:
+        self._p(label, i, n)
+
+    @Slot(object)
+    def done(self, result) -> None:
+        self._d(result)
+
+    @Slot(str)
+    def failed(self, msg: str) -> None:
+        self._f(msg)
+
+
 def run_in_thread(owner: QObject, db_path: Path, job, on_progress, on_done, on_failed) -> tuple[QThread, _Worker]:
     thread = QThread(owner)
     worker = _Worker(db_path, job)
     worker.moveToThread(thread)
     thread.started.connect(worker.run)
-    worker.progress.connect(on_progress)
-    worker.done.connect(on_done)
-    worker.failed.connect(on_failed)
+    relay = _Relay(owner, on_progress, on_done, on_failed)
+    worker.progress.connect(relay.progress)
+    worker.done.connect(relay.done)
+    worker.failed.connect(relay.failed)
+    thread.finished.connect(relay.deleteLater)
     for sig in (worker.done, worker.failed):
         sig.connect(thread.quit)
     thread.finished.connect(worker.deleteLater)
@@ -341,10 +364,13 @@ class BackupDialog(QDialog):
     personal_restored = Signal()
     library_restore_requested = Signal(str)      # chemin de la sauvegarde (redémarrage nécessaire)
 
-    def __init__(self, db: Database, settings_file: Path | None, app_version: str, parent=None) -> None:
+    def __init__(self, db: Database, settings_file: Path | None, app_version: str, parent=None,
+                 vault=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Sauvegarde et restauration")
         self.db, self.settings_file, self.app_version = db, settings_file, app_version
+        self.vault = vault
+        self._decrypted: list[Path] = []
         what = QLabel(
             "<b>Contenu d'une sauvegarde</b> (archive ZIP privée) :<ul>"
             "<li>vos données personnelles : favoris, notes, collections, marqueurs de lecture, recherches "
@@ -374,6 +400,11 @@ class BackupDialog(QDialog):
         lay = _header_layout(self, "Sauvegarde et restauration", "Tout reste local : le fichier est créé où vous "
                              "le choisissez", "save")
         lay.addWidget(what)
+        if vault is not None:
+            enc = QLabel("🔒 La bibliothèque est protégée par mot de passe : les sauvegardes sont chiffrées avec "
+                         "le même mot de passe (fichier .tae). Sans lui, elles sont illisibles.")
+            enc.setWordWrap(True)
+            lay.addWidget(enc)
         lay.addWidget(self.with_library)
         lay.addStretch(1)
         lay.addLayout(btns)
@@ -381,15 +412,17 @@ class BackupDialog(QDialog):
 
     def create(self) -> None:
         base = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)
-        path, _ = QFileDialog.getSaveFileName(self, "Enregistrer la sauvegarde",
-                                              str(Path(base) / backup.default_backup_name()), "Sauvegarde (*.zip)")
+        ext = ".tae" if self.vault is not None else ".zip"
+        name = backup.default_backup_name().replace(".zip", ext)
+        path, _ = QFileDialog.getSaveFileName(self, "Enregistrer la sauvegarde", str(Path(base) / name),
+                                              f"Sauvegarde (*{ext})")
         if not path:
             return
-        path = Path(path) if path.endswith(".zip") else Path(path + ".zip")
+        path = Path(path) if path.endswith(ext) else Path(path + ext)
         QGuiApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             man = backup.create_backup(self.db, path, self.app_version, self.settings_file,
-                                       self.with_library.isChecked())
+                                       self.with_library.isChecked(), vault=self.vault)
         except (OSError, Exception) as exc:
             QGuiApplication.restoreOverrideCursor()
             QMessageBox.critical(self, "Sauvegarde", f"La sauvegarde a échoué :\n{exc}")
@@ -401,10 +434,15 @@ class BackupDialog(QDialog):
 
     def restore(self) -> None:
         base = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)
-        path, _ = QFileDialog.getOpenFileName(self, "Choisir une sauvegarde", base, "Sauvegarde (*.zip)")
+        path, _ = QFileDialog.getOpenFileName(self, "Choisir une sauvegarde", base, "Sauvegarde (*.zip *.tae)")
         if not path:
             return
         try:
+            man = backup.read_manifest(Path(path))
+        except backup.EncryptedBackupError:
+            path = self._decrypt(path)
+            if path is None:
+                return
             man = backup.read_manifest(Path(path))
         except backup.BackupError as exc:
             QMessageBox.warning(self, "Restauration", str(exc))
@@ -424,6 +462,30 @@ class BackupDialog(QDialog):
         self.personal_restored.emit()
         QMessageBox.information(self, "Restauration terminée", "Données personnelles restaurées :\n"
                                 + "\n".join(f"· {v} {k}" for k, v in added.items()))
+
+    def _decrypt(self, path: str) -> str | None:
+        from PySide6.QtWidgets import QInputDialog, QLineEdit
+        from services import vault
+        while True:
+            pw, ok = QInputDialog.getText(self, "Sauvegarde chiffrée", "Mot de passe de la sauvegarde :",
+                                          QLineEdit.Password)
+            if not ok:
+                return None
+            QGuiApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                out = vault.decrypt_backup(Path(path), pw)
+            except vault.VaultError as exc:
+                QGuiApplication.restoreOverrideCursor()
+                QMessageBox.warning(self, "Sauvegarde chiffrée", str(exc))
+                continue
+            QGuiApplication.restoreOverrideCursor()
+            self._decrypted.append(out)
+            return str(out)
+
+    def closeEvent(self, e) -> None:  # noqa: N802
+        for p in self._decrypted:                 # copies en clair déchiffrées en mémoire
+            p.unlink(missing_ok=True)
+        super().closeEvent(e)
 
 
 class RestoreChoiceDialog(QDialog):

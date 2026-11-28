@@ -67,7 +67,9 @@ class FakeOllama:
             if body["model"] not in self.models:
                 raise urllib.error.HTTPError(req.full_url, 404, "nf", {},
                                              io.BytesIO(b'{"error": "model \\"x\\" not found"}'))
-            data = {"message": {"role": "assistant", "content": self.answer}}
+            data = {"message": {"role": "assistant", "content": self.answer},
+                    "total_duration": 2_500_000_000, "load_duration": 1_000_000_000, "prompt_eval_count": 420,
+                    "eval_count": 60, "eval_duration": 1_500_000_000}
         else:
             raise urllib.error.HTTPError(req.full_url, 404, "nf", {}, io.BytesIO(b"{}"))
 
@@ -199,3 +201,61 @@ def test_assistant_summary_of_period(ai):
 def test_keywords_and_citations_helpers():
     assert keywords("Quand avons-nous parlé du déménagement à Lyon ?") == ["déménagement", "Lyon"]
     assert parse_citations("voir [1], [2; 3] et [9]", 3) == ([1, 2, 3], [9])
+
+
+def test_benchmark_report_and_tuning(ai):
+    from services.ai_benchmark import report_text, run_benchmark
+    db, repo, convs, fake, client, provider = ai
+    steps = []
+    r = run_benchmark(db, client, "nomic-embed-text:latest", "qwen2.5:7b", batch=8, num_ctx=4096,
+                      progress=steps.append)
+    assert not r.errors and r.server_version == "0.5.0"
+    assert r.embed_texts == 8 and r.embed_per_second > 0 and r.pending == provider.pending_count()
+    assert r.tokens_per_second == pytest.approx(40.0) and r.prompt_tokens == 420
+    chat = [b for u, b in fake.calls if u.endswith("/api/chat")][-1]
+    assert chat["options"]["num_ctx"] == 4096
+    text = report_text(r)
+    assert "Recommandations" in text and "40,0 jetons/s" in text and r.suggestions
+    assert provider.indexed_count() == 0          # la mesure n'écrit rien dans la bibliothèque
+    # Réglages avancés : taille de lot et volume d'extraits
+    small = OllamaSemanticProvider(db, client, "nomic-embed-text:latest", batch=2)
+    n_before = sum(1 for u, _ in fake.calls if u.endswith("/api/embed"))
+    small.index_pending()
+    n_embed = sum(1 for u, _ in fake.calls if u.endswith("/api/embed")) - n_before
+    assert n_embed == -(-small.indexed_count() // 2)
+    asst = Assistant(db, repo, client, "qwen2.5:7b", context_chars=1000, num_ctx=2048)
+    sources, _ = asst.retrieve("train de nuit pour Florence")
+    assert sum(len(s.text) for s in sources) <= 1000 or len(sources) == 1
+    asst.ask("train de nuit pour Florence")
+    assert [b for u, b in fake.calls if u.endswith("/api/chat")][-1]["options"]["num_ctx"] == 2048
+    fake.down = True
+    r2 = run_benchmark(db, client, "nomic-embed-text:latest", "qwen2.5:7b")
+    assert r2.errors and "ollama serve" in report_text(r2)
+
+
+def test_timeline_events_sources_and_format(ai):
+    from services.assistant import parse_timeline
+    db, repo, convs, fake, client, provider = ai
+    voyage = convs["Voyage en Italie"].id
+    fake.answer = ("Chronologie :\n- 2025-07-07 | Arrivée à Florence | [6]\n"
+                   "2025-05-12 | Choix du train de nuit | [2][3]\n2025-08-01 | Retour inventé | [42]\n"
+                   "2025-09 | Bilan | \nphrase libre sans date")
+    asst = Assistant(db, repo, client, "qwen2.5:7b")
+    res = asst.timeline(voyage)
+    assert res.retrieval == "conversation" and len(res.sources) >= 6
+    assert [e.date for e in res.events] == ["2025-05-12", "2025-07-07", "2025-08-01", "2025-09"]
+    assert res.events[0].cited == [2, 3] and res.events[2].invalid == [42] and not res.events[2].sourced
+    assert not res.events[3].sourced and not res.unparsed
+    prompt = [b for u, b in fake.calls if u.endswith("/api/chat")][-1]["messages"][1]["content"]
+    assert "AAAA-MM-JJ | description courte | [n]" in prompt
+    # Sans conversation : un sujet est nécessaire, la sélection se fait localement
+    with pytest.raises(ValueError):
+        asst.timeline(None)
+    res2 = asst.timeline(None, topic="voyage en Italie")
+    assert res2.retrieval in ("plein texte", "sémantique", "sémantique + plein texte")
+    fake.answer = "Je ne sais pas faire de liste."
+    assert asst.timeline(voyage).unparsed
+    fake.answer = NO_ANSWER
+    r3 = asst.timeline(voyage)
+    assert not r3.events and not r3.unparsed
+    assert parse_timeline("**2025-01-02** : Réunion [1]", 1)[0].label == "Réunion"
