@@ -417,7 +417,7 @@ de test). Le rendu sur l'écran de l'utilisateur reste à vérifier.
 | Vérification des dépendances | Partielle | Terminal et fenêtre de composants | `test_services_v13`, `test_ui_v13` | Validé |
 | Mises à jour | Absente | Facultative, désactivée par défaut | `test_services_v13` (réseau simulé) | Partiellement validé (pas d'appel réel à GitHub en test) |
 | Packaging alternatif | Absent | Fichiers AppImage et Flatpak fournis (1.5) ; `.desktop` commun avec le `.deb` (1.6) | — (outils de construction absents) | Non validé (jamais construits) |
-| CI GitHub Actions | Absente | Workflow Debian 13 (tests, lint, `.deb`) ; fixture fictive et actions v5 (1.6) | Runs 1.3 à 1.5 réussis ; 1.6 : voir le complément | Validé |
+| CI GitHub Actions | Absente | Workflow Debian 13 (tests, lint, `.deb`) ; fixture fictive et actions v5 (1.6) | Runs 1.3 à 1.5 réussis ; 1.6 : run 46261497514 réussi, 201 tests, 0 ignoré | Validé |
 
 
 ## Complément 1.4 : IA locale avec Ollama
@@ -629,10 +629,16 @@ Aucune ajoutée ni modifiée.
 
 ### 11. CI
 
-Le workflow est inchangé sur le fond. Il gagne les actions v5 et, surtout,
-l'exécution des 57 tests qui étaient ignorés. **Le résultat sur GitHub
-Actions n'est pas encore connu** : les modifications n'ont pas été poussées
-(une publication sur le dépôt distant demande l'accord de l'utilisateur).
+Le workflow est inchangé sur le fond. Il passe aux actions `checkout` v5 et
+`upload-artifact` v6, et surtout il exécute les 57 tests qui étaient ignorés.
+
+| Exécution | Résultat |
+|---|---|
+| Run 46260907505 (commit `768f35b`) | **Échec** : 200 réussis, 1 en échec. Le nouveau test de la fixture appelait `git check-ignore`, que git refuse dans le conteneur (dépôt cloné par un autre utilisateur : « dubious ownership », code 128). Défaut du test, pas de l'application. GitHub signalait aussi Node.js 20 pour `upload-artifact@v5`. |
+| Run 46261497514 (commit de correction) | **Réussi** en 6 min 15 s : flake8, compilation, **pytest 201 réussis, 0 ignoré** (contre 106 réussis et 56 ignorés en 1.3), `.deb` construit, vérifié et installé, aucune dépendance obligatoire manquante, plus aucun avertissement Node.js 20. Artefacts `paquet-debian` (≈ 217 Ko) et `resultats-tests` conservés. |
+
+Correction : le test passe `-c safe.directory=<dépôt>` à git et affiche
+l'erreur de git en cas d'échec.
 
 ### 12. Validations fonctionnelles
 
@@ -657,8 +663,8 @@ Actions n'est pas encore connu** : les modifications n'ont pas été poussées
 
 ### 14. Recommandations pour la prochaine version
 
-1. Pousser la 1.6 et vérifier que la CI exécute bien la totalité des tests,
-   puis exiger son succès avant toute fusion.
+1. Exiger le succès de la CI (désormais complète) avant toute fusion, via une
+   règle de protection de la branche `main`.
 2. Sur la machine de test puissante : valider Ollama (embeddings et
    dialogue), Tesseract et whisper avec le protocole du complément 1.5.
 3. Construire l'AppImage et le Flatpak sur une machine disposant des outils
