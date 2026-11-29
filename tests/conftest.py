@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 
 FIXTURES = Path(__file__).parent / "fixtures"
-REFERENCE_HTML = FIXTURES / "reference" / "messages.html"
-# Export réel complet (avec médias) : tests ignorés s'il est absent.
-REAL_EXPORT = Path.home() / "Téléchargements" / "Telegram Desktop" / "ChatExport_2026-11-23"
+# Fixture de référence : structure d'un vrai export Telegram Desktop, contenu
+# entièrement fictif (publiée, donc exécutée aussi en CI).
+REFERENCE_HTML = FIXTURES / "synthetic" / "reference_messages.html"
 
 
 def page(history: str, name: str = "Test", extra_after_history: str = "") -> str:
@@ -41,20 +41,6 @@ def service(mid: int, text: str) -> str:
 @pytest.fixture
 def reference_html() -> str:
     return REFERENCE_HTML.read_text(encoding="utf-8")
-
-
-# La fixture de référence est une copie d'un export réel : elle n'est pas publiée
-# dans le dépôt. Sans elle, les tests qui en dépendent sont ignorés (pas en échec).
-@pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_makereport(item, call):
-    outcome = yield
-    rep = outcome.get_result()
-    if (call.excinfo is not None and not REFERENCE_HTML.exists()
-            and call.excinfo.errisinstance(FileNotFoundError)
-            and "reference" in str(call.excinfo.value)):
-        rep.outcome = "skipped"
-        rep.longrepr = (str(item.path), item.location[1] or 0,
-                        "Skipped: tests/fixtures/reference/messages.html absent (export réel non publié)")
 
 
 # --------------------------------------------------------------------------- #

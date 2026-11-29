@@ -1,4 +1,9 @@
-# Rapport des évolutions fonctionnelles (version 1.3)
+# Rapport des évolutions fonctionnelles (versions 1.3 à 1.6)
+
+> Les sections 1 à 17 décrivent la version 1.3 ; les compléments 1.4, 1.5 et
+> 1.6 suivent le tableau récapitulatif, qui reflète l'état **final** (1.6).
+> Le complément 1.6 commence par l'audit de la 1.5 et contient le résultat de
+> la dernière campagne de tests.
 
 Mission : faire de Telegramor un gestionnaire et explorateur d'archives
 Telegram plus complet, fiable et respectueux de la vie privée, sans
@@ -169,8 +174,8 @@ Les nouvelles entrées sont seulement ajoutées.
 | Transcription audio et vidéo | Priorité P3. whisper.cpp n'est pas installé ; même raisonnement. | Réalisé en 1.5 (moteurs simulés) |
 | AppImage, Flatpak | Priorité P3. Les outils (`appimagetool`, `flatpak-builder`) sont absents de l'environnement, donc aucune construction n'est vérifiable. Le `.deb` reste la cible prioritaire. | Fichiers fournis en 1.5, non construits |
 | Catégories de favoris | Les collections remplissent ce rôle sans second mécanisme de regroupement. | Non applicable |
-| Semaine dans la chronologie, filtres de la chronologie | La chronologie (années, mois, jours) et la carte jour × heure couvrent l'essentiel ; la période et la comparaison sont ajoutées aux statistiques. | Reporté |
-| Filtre « collection » dans la galerie | Les collections s'affichent avec leurs médias dans *Mon espace*, et la galerie y ajoute des éléments. | Reporté |
+| Semaine dans la chronologie, filtres de la chronologie | La chronologie (années, mois, jours) et la carte jour × heure couvrent l'essentiel ; la période et la comparaison sont ajoutées aux statistiques. **Navigation par semaine ajoutée en 1.6** (menu Aller). | Partiellement réalisé (1.6) ; filtres de la chronologie reportés |
+| Filtre « collection » dans la galerie | Les collections s'affichent avec leurs médias dans *Mon espace*, et la galerie y ajoute des éléments. | Réalisé en 1.6 (avec favoris, fichiers introuvables et nom de fichier) |
 
 ## 7. Modifications de l'architecture
 
@@ -309,8 +314,10 @@ passent localement (161 réussis). Toutes les nouvelles fonctions de la 1.3
 sont testées sur données synthétiques et s'exécutent donc en CI.
 
 GitHub signale que `actions/checkout@v4` et `actions/upload-artifact@v4`
-visent Node.js 20, désormais déprécié. C'est sans effet aujourd'hui, mais à
-mettre à jour lors d'une prochaine version de ces actions.
+visent Node.js 20, désormais déprécié. *Corrigé en 1.6 (passage en v5).*
+
+*Depuis la 1.6, les 56 tests ignorés s'exécutent aussi en CI : voir le
+complément 1.6.*
 
 L'interface est testée hors écran : son rendu visuel n'est pas vérifié en CI.
 
@@ -333,7 +340,7 @@ d'interface et script de captures.
 | Lancer un diagnostic | `test_diagnostics_report`, `test_diagnostics_detects_broken_fts_and_missing_archive` |
 | Sauvegarder et restaurer | `test_backup_and_restore`, `test_backup_rejects_bad_or_tampered_files` |
 | Modules facultatifs absents | Impression sans QtPrintSupport (simulée), mise à jour hors ligne, composants manquants (commandes) |
-| Recherche sémantique | Non applicable (non développée) |
+| Recherche sémantique | En 1.3 : non développée. Depuis la 1.4 : `test_ai_local` (serveur Ollama simulé) |
 
 **Non-régression** :
 
@@ -349,10 +356,10 @@ de test). Le rendu sur l'écran de l'utilisateur reste à vérifier.
 
 ## 16. Limitations restantes
 
-- Pas de recherche sémantique, d'IA locale ni de transcription : voir § 6.
+- *(1.3)* Pas de recherche sémantique, d'IA locale ni de transcription : réalisées en 1.4 et 1.5, voir les compléments.
 - Le PDF (moteur de texte de Qt) a une mise en page plus simple que le HTML
-  imprimable : pas de coupure intelligente entre les pages ni de numéros de
-  page. Pour un rendu soigné, utiliser la page HTML et *Imprimer en PDF* du
+  imprimable : pas de coupure intelligente entre les pages. *Pied de page et
+  numéros de page ajoutés en 1.6.* Pour un rendu soigné, utiliser la page HTML et *Imprimer en PDF* du
   navigateur.
 - L'historique de recherche n'est enregistré qu'à l'ouverture d'un résultat.
 - La vérification des mises à jour révèle, comme toute requête web, l'adresse
@@ -364,7 +371,7 @@ de test). Le rendu sur l'écran de l'utilisateur reste à vérifier.
 
 1. Exiger le succès de la CI avant toute fusion, et fournir une fixture
    d'export synthétique équivalente pour exécuter aussi en CI les 56 tests
-   qui dépendent de l'export réel.
+   qui dépendent de l'export réel. *Fixture réalisée en 1.6.*
 2. Recherche sémantique facultative :
    - fournisseur `SemanticProvider` reposant sur des embeddings locaux (modèle
      d'embeddings Ollama, ou `sentence-transformers` en option) ;
@@ -391,8 +398,10 @@ de test). Le rendu sur l'écran de l'utilisateur reste à vérifier.
 | Détection des doublons | Partielle (messages, HTML) | SHA-256 des médias, groupes, galerie | `test_services_v13`, `test_ui_v13` | Validé |
 | Transcription | Absente | faster-whisper ou whisper.cpp locaux, texte cherchable et affiché (1.5) | `test_media_text` (exécutables simulés) | Partiellement validé (à tester avec un vrai moteur) |
 | Marqueurs de lecture | Partiels (position INI) | Repère, reprise, marquage, réinitialisation | `test_personal`, `test_ui_v13` | Validé |
+| Navigation temporelle | Jour, mois, date, chronologie | Semaine précédente / suivante (1.6) | `test_v16` | Validé (hors écran) |
+| Galerie enrichie | Filtres conversation, expéditeur, année | Nom de fichier, favoris, collection, fichiers introuvables (1.6) | `test_v16` | Validé (hors écran) |
 | Fils de discussion | Partiels | Vue du fil, parent absent signalé | `test_personal`, `test_ui_v13` | Validé |
-| Exports et impression | Partiels (copie de médias) | HTML, PDF, Markdown, JSON, impression | `test_services_v13`, `test_ui_v13` | Partiellement validé (impression papier non testée) |
+| Exports et impression | Partiels (copie de médias) | HTML, PDF, Markdown, JSON, impression ; PDF avec pied de page et numéros de page (1.6) | `test_services_v13`, `test_ui_v13`, `test_v16` | Partiellement validé (impression papier non testée) |
 | Statistiques avancées | Existantes | Période, n-grammes, mots exclus, clic, CSV et PNG | `test_statistics`, `test_ui_v13` | Validé |
 | Comparaisons statistiques | Absentes | Deux portées, normalisation par la durée | `test_statistics`, `test_ui_v13` | Validé |
 | IA locale | Absente | Assistant Ollama : questions, résumés, sources citées et vérifiées (1.4) | `test_ai_local`, `test_ui_v13` (Ollama simulé) | Partiellement validé (à tester avec un vrai Ollama) |
@@ -407,8 +416,8 @@ de test). Le rendu sur l'écran de l'utilisateur reste à vérifier.
 | Import JSON | Absent | `result.json` (conversation ou compte complet), fusion avec le HTML (1.5) | `test_json_import` | Validé (export JSON réel non testé) |
 | Vérification des dépendances | Partielle | Terminal et fenêtre de composants | `test_services_v13`, `test_ui_v13` | Validé |
 | Mises à jour | Absente | Facultative, désactivée par défaut | `test_services_v13` (réseau simulé) | Partiellement validé (pas d'appel réel à GitHub en test) |
-| Packaging alternatif | Absent | Étude seulement | — | Reporté |
-| CI GitHub Actions | Absente | Workflow Debian 13 (tests, lint, `.deb`) | Run 46078874886 réussi (106 réussis, 56 ignorés faute de fixture réelle) | Validé |
+| Packaging alternatif | Absent | Fichiers AppImage et Flatpak fournis (1.5) ; `.desktop` commun avec le `.deb` (1.6) | — (outils de construction absents) | Non validé (jamais construits) |
+| CI GitHub Actions | Absente | Workflow Debian 13 (tests, lint, `.deb`) ; fixture fictive et actions v5 (1.6) | Runs 1.3 à 1.5 réussis ; 1.6 : voir le complément | Validé |
 
 
 ## Complément 1.4 : IA locale avec Ollama
@@ -514,3 +523,145 @@ s'exécutait dans le thread de travail.
    par-dessus son export HTML : aucun doublon attendu.
 5. Construire l'AppImage (`./packaging/appimage/build_appimage.sh`) et
    l'essayer sur une autre distribution.
+
+
+## Complément 1.6 : audit de la 1.5, fiabilisation et compléments
+
+La mission d'évolution a été relancée sur la version 1.5. Un nouvel audit du
+code (partie A de [audit-fonctionnel-initial.md](audit-fonctionnel-initial.md))
+a montré que l'essentiel était déjà livré. La 1.6 ne réimplémente donc rien :
+elle corrige un défaut de fiabilité de la CI et comble les quelques manques
+vérifiés.
+
+### 1. Synthèse de l'audit (1.5)
+
+- 17 des 19 fonctionnalités de la matrice existaient et fonctionnaient.
+- **Défaut principal** : 56 tests (parseur, base, recherche, statistiques,
+  interface), plus un 57ᵉ, dépendaient d'une copie d'export réel non publiée.
+  En CI, ils étaient donc toujours ignorés : une régression dans ces domaines
+  serait passée inaperçue.
+- Manques : galerie sans filtre par nom, favoris, collection ni fichiers
+  introuvables ; pas de navigation par semaine ; PDF sans pied de page.
+- Doublon technique : deux fichiers `.desktop` divergents (`build_deb.sh` et
+  `packaging/linux/`).
+- Rapport final incohérent (titre « 1.3 », lignes obsolètes) : corrigé.
+
+### 2. Fonctionnalités conservées sans changement
+
+Toutes celles des versions 1.3 à 1.5 : recherche, données personnelles,
+doublons, fils, lecture, diagnostic, sauvegarde, exports, statistiques, IA
+locale, OCR, transcription, protection, dossier de preuve, import JSON. Aucun
+menu ni raccourci existant n'a été modifié.
+
+### 3. Fonctionnalités complétées
+
+| Élément | Réalisation | Fichiers |
+|---|---|---|
+| Fixture de référence | `tests/fixtures/synthetic/reference_messages.html` : même structure que l'export réel (40 blocs, 8 séparateurs, 8 messages joints, réactions, réponse, 2 photos, vidéo dont la miniature porte un autre nom, mêmes identifiants et dates), **textes, lien et noms de fichiers inventés**. Toutes les assertions sont conservées ; seuls les noms de fichiers vidéo inventés ont changé dans 3 assertions. Le test qui exigeait un export réel dans `~/Téléchargements` reconstitue désormais cet export autour de la fixture. Le mécanisme qui transformait les échecs en « ignorés » est supprimé : un fichier absent ferait maintenant échouer la CI. | `tests/conftest.py`, `tests/test_parser.py`, `tests/test_media.py`, `tests/test_search.py` |
+| Galerie | Second rang de filtres : **nom de fichier** (ou adresse dans l'onglet *Liens*), menu **Afficher** (*Mes favoris*, *Fichiers introuvables*, une entrée par collection). Requête existante `_gallery_where` étendue (tables `user_*`, clé stable) ; motifs `LIKE` échappés ; compatible avec *Masquer les fichiers identiques* et *Tout copier…*. | `database/repositories.py`, `ui/gallery_window.py` |
+| Navigation | *Aller › Semaine précédente / suivante* (Ctrl+Alt+PgPréc / PgSuiv), semaines ISO, semaines vides sautées. `neighbour_day` étendu, sans nouveau mécanisme. | `ui/timeline.py`, `app/main_window.py` |
+| PDF | Pagination manuelle : pied de page « titre · page n / total » (titre tronqué si trop long), métriques à 96 ppp, aucune ligne coupée. Toujours `QTextDocument` + `QPdfWriter`, sans nouvelle dépendance. Profite aussi au rapport PDF du dossier de preuve. | `services/conversation_export.py` |
+| Packaging | Le `.deb` dérive son `.desktop` du fichier commun `packaging/linux/` (seule l'icône change) ; description du paquet mise à jour (HTML ou JSON) ; entrée 1.6.0 dans les métadonnées AppStream. | `packaging/build_deb.sh`, `packaging/linux/…metainfo.xml` |
+| CI | `actions/checkout@v5` et `actions/upload-artifact@v5` (Node.js 24). | `.github/workflows/ci.yml` |
+
+### 4. Fonctionnalités nouvelles
+
+Aucune au-delà des compléments ci-dessus : la consigne était de ne pas
+multiplier les fonctions déjà présentes.
+
+### 5. Fonctionnalités volontairement non développées
+
+| Élément | Raison |
+|---|---|
+| Filtres de la chronologie (participant, type de média) | La chronologie est propre à une conversation ; la recherche avancée et les statistiques filtrent déjà par participant, type et période. Un second jeu de filtres ferait doublon. |
+| Construction de l'AppImage et du Flatpak | `appimagetool` et `flatpak-builder` sont absents, et la construction exige des téléchargements. Les fichiers restent fournis, marqués expérimentaux. |
+| Validation réelle de l'IA, de l'OCR et de la transcription | Ollama est installé sur ce poste, mais sans modèle d'embeddings, avec 7 Go de RAM dont environ 1 Go libre. Conformément à la décision de l'utilisateur, ces essais se feront sur une machine plus puissante. Tesseract et whisper sont absents. |
+| Recherche par le sens dans les textes de médias | Évolution de l'index d'embeddings (P3) ; non engagée tant que la recherche sémantique n'a pas été validée avec un vrai modèle. |
+
+### 6. Architecture, base SQLite, migrations
+
+- **Aucune modification de schéma** : la base reste en v5, aucune migration.
+  Les nouveaux filtres lisent les tables existantes.
+- Architecture en couches inchangée : la logique des filtres est dans le
+  dépôt (`LibraryRepository`), testable sans Qt.
+
+### 7. Dépendances
+
+Aucune ajoutée ni modifiée.
+
+### 8. Sécurité et confidentialité
+
+- **Plus aucune donnée réelle dans les tests** : la copie d'export réel
+  n'est plus utilisée. Elle reste ignorée par git, et le poste de
+  l'utilisateur la conserve (non supprimée).
+- Un test vérifie que la fixture de référence est bien publiée, marquée
+  fictive et non ignorée par git.
+- Filtre par nom : valeurs paramétrées, caractères `%`, `_` et `\`
+  neutralisés (testé).
+- Capture d'écran de la galerie produite sur une bibliothèque entièrement
+  fictive : paysages dessinés par le script, noms inventés.
+
+### 9. Résultats des tests
+
+| Campagne | Résultat |
+|---|---|
+| Référence avant intervention (1.5, avec la copie d'export réel présente sur le poste) | 194 réussis, 1 ignoré (export réel absent de `~/Téléchargements`), 9 min 48 s |
+| Version 1.6 (`.venv`, Debian 13, hors écran) | **201 réussis, 0 ignoré**, 9 min 38 s (7 tests de plus que la référence, aucun test neutralisé ; la copie d'export réel n'est plus lue) |
+| Nouveaux tests (`tests/test_v16.py`) | 6 tests : fixture publiée et fictive ; filtres de galerie (nom, `%` et `_` littéraux, favoris, collection entière ou média précis, introuvables, combinaison avec les fichiers identiques) ; liens filtrés ; semaines ISO (dont changement d'année) ; PDF paginé (nombre de pages = objets `/Page`) ; fenêtre de galerie (menu *Afficher*, rafraîchissement, collection supprimée, *Tout copier*) |
+| Analyse statique | `flake8` n'est pas installé sur le poste : contrôle des imports inutilisés des fichiers modifiés par un script `ast` (aucun) et compilation de tous les modules. `flake8 --select=F` reste exécuté en CI. |
+| Métadonnées | `desktop-file-validate` : valide (simple remarque sur deux catégories principales) ; `appstreamcli validate` : réussi |
+
+### 10. Build Debian
+
+`./packaging/build_deb.sh` produit `dist/telegram-archive-explorer_1.6.0_all.deb`
+(≈ 214 Ko, 69 modules Python). Contrôles :
+
+- Version 1.6.0, *Depends* inchangés ;
+- aucun test, environnement virtuel, cache ni capture dans le paquet ;
+- `.desktop` installé sous le même nom qu'avant
+  (`telegram-archive-explorer.desktop`), désormais issu du fichier commun,
+  avec `Icon=telegram-archive-explorer` ;
+- arborescence extraite : imports de la galerie et de l'export corrects,
+  aucune dépendance obligatoire manquante avec le Python système ;
+- lancement réel de l'application (`python3 main.py --db …`, Python système,
+  dossier personnel isolé, bibliothèque fictive) : démarrage sans aucune
+  erreur sur la sortie standard ni la sortie d'erreur pendant 10 s.
+
+### 11. CI
+
+Le workflow est inchangé sur le fond. Il gagne les actions v5 et, surtout,
+l'exécution des 57 tests qui étaient ignorés. **Le résultat sur GitHub
+Actions n'est pas encore connu** : les modifications n'ont pas été poussées
+(une publication sur le dépôt distant demande l'accord de l'utilisateur).
+
+### 12. Validations fonctionnelles
+
+| Scénario | Exécuté par | Statut |
+|---|---|---|
+| Galerie filtrée par collection, favoris, fichiers introuvables, nom | `test_gallery_window_filters` ; capture `docs/screenshots/galerie_filtres.png` (bibliothèque fictive) | Validé (hors écran) |
+| Semaine précédente / suivante | `test_neighbour_week` | Validé (logique) ; raccourcis non essayés sur un vrai bureau |
+| PDF paginé | `test_pdf_pagination_and_footer` ; page 2 d'un PDF de 17 pages rendue en image et vérifiée visuellement | Validé |
+| Non-régression : import, affichage, médias, recherche, statistiques, exports | Suite complète, dont les 56 tests désormais exécutables partout | Voir § 9 |
+| Recherche sémantique, IA, OCR, transcription réels | — | Non validé (moteurs simulés uniquement, voir § 5) |
+| Impression papier | — | Non validé |
+
+### 13. Limitations restantes
+
+- IA locale, OCR et transcription toujours validés avec des moteurs simulés
+  seulement.
+- AppImage et Flatpak jamais construits.
+- Le filtre *Fichiers introuvables* repose sur le dernier contrôle
+  (importation ou *Vérifier l'archive*), pas sur un contrôle en direct.
+- Le PDF ne peut pas garder un long message entier sur une page.
+- L'interface n'est testée que hors écran.
+
+### 14. Recommandations pour la prochaine version
+
+1. Pousser la 1.6 et vérifier que la CI exécute bien la totalité des tests,
+   puis exiger son succès avant toute fusion.
+2. Sur la machine de test puissante : valider Ollama (embeddings et
+   dialogue), Tesseract et whisper avec le protocole du complément 1.5.
+3. Construire l'AppImage et le Flatpak sur une machine disposant des outils
+   et du réseau, puis les essayer sur une installation propre.
+4. Étendre la recherche par le sens aux textes des médias, une fois la
+   recherche sémantique validée.

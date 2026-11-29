@@ -129,9 +129,9 @@ class TestReferenceFile:
         m = self.by_id(res)["message196573"]
         v = m.media[0]
         assert v.media_type is MediaType.VIDEO
-        assert v.file_path == "video_files/jenseng.mp4"
+        assert v.file_path == "video_files/balade.mp4"
         # chemin lu tel quel, même s'il ne correspond pas au nom de la vidéo
-        assert v.thumbnail_path == "video_files/jean.mp4_thumb.jpg"
+        assert v.thumbnail_path == "video_files/plage.mp4_thumb.jpg"
         assert v.duration_raw == "00:42" and v.duration_seconds == 42
         assert m.text == "bonne matinées 🤔"
 

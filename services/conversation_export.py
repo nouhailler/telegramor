@@ -315,19 +315,51 @@ def to_html(messages: list[MessageRow], title: str, media_map: dict[int, Path] |
             f"<style>{css}</style></head><body>" + "".join(parts) + "</body></html>")
 
 
-def write_pdf(html: str, path: Path, title: str) -> None:
-    """PDF A4 paginé via Qt (QTextDocument + QPdfWriter, sans dépendance supplémentaire)."""
-    from PySide6.QtCore import QMarginsF, QSizeF
-    from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
+def write_pdf(html: str, path: Path, title: str) -> int:
+    """PDF A4 paginé via Qt (QTextDocument + QPdfWriter, sans dépendance supplémentaire).
+
+    Chaque page reçoit un pied de page « titre · page n / total ». Le texte est
+    découpé par QTextDocument, qui reporte à la page suivante une ligne qui ne
+    tient pas en bas de page (jamais de ligne coupée). Retourne le nombre de pages."""
+    from PySide6.QtCore import QMarginsF, QRectF, QSizeF, Qt
+    from PySide6.QtGui import (QColor, QFont, QFontMetrics, QPageLayout, QPageSize, QPainter, QPdfWriter,
+                               QTextDocument)
     writer = QPdfWriter(str(path))
     writer.setTitle(title)
     writer.setCreator("Telegramor")
+    writer.setResolution(96)                  # 1 unité = 1 pixel « écran » : mêmes métriques que l'aperçu
     writer.setPageLayout(QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait,
-                                     QMarginsF(14, 16, 14, 18), QPageLayout.Millimeter))
+                                     QMarginsF(14, 14, 14, 12), QPageLayout.Millimeter))
+    width, height = writer.width(), writer.height()
+    footer_h = 28
+    body_h = height - footer_h
     doc = QTextDocument()
+    doc.documentLayout().setPaintDevice(writer)
     doc.setHtml(html)
-    doc.setPageSize(QSizeF(writer.width(), writer.height()))
-    doc.print_(writer)
+    doc.setPageSize(QSizeF(width, body_h))
+    pages = max(doc.pageCount(), 1)
+    footer_font = QFont()
+    footer_font.setPointSizeF(8)
+    short_title = QFontMetrics(footer_font, writer).elidedText(title, Qt.ElideRight, int(width * 0.75))
+    painter = QPainter(writer)
+    try:
+        for i in range(pages):
+            if i:
+                writer.newPage()
+            painter.save()
+            painter.translate(0, -i * body_h)
+            doc.drawContents(painter, QRectF(0, i * body_h, width, body_h))
+            painter.restore()
+            painter.setPen(QColor("#9aa0a6"))
+            painter.drawLine(0, body_h + 6, width, body_h + 6)
+            painter.setFont(footer_font)
+            painter.setPen(QColor("#5f6368"))
+            rect = QRectF(0, body_h + 8, width, footer_h - 8)
+            painter.drawText(rect, Qt.AlignLeft | Qt.AlignVCenter, short_title)
+            painter.drawText(rect, Qt.AlignRight | Qt.AlignVCenter, f"page {i + 1} / {pages}")
+    finally:
+        painter.end()
+    return pages
 
 
 # --------------------------------------------------------------------------- #

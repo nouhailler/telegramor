@@ -117,7 +117,7 @@ def test_filename_search(lib):
     p = eng.search(SearchQuery(filename="rome"))
     assert ids(p) == [3]
     assert "<mark>Rome</mark>" in p.hits[0].snippet_html
-    assert ids(eng.search(SearchQuery(filename="jenseng"))) == [196573]   # chemin de la vidéo
+    assert ids(eng.search(SearchQuery(filename="balade"))) == [196573]   # chemin de la vidéo
     assert eng.search(SearchQuery(filename="%")).total == 0               # pas de joker SQL
 
 

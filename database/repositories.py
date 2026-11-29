@@ -717,10 +717,43 @@ class LibraryRepository:
             out.append(mr)
         return out
 
+    @staticmethod
+    def _like(term: str) -> str:
+        """Motif LIKE « contient », caractères spéciaux échappés (ESCAPE '\\')."""
+        return "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+    @staticmethod
+    def _subset_clause(subset: str | None, media: bool) -> tuple[str | None, list]:
+        """Sous-ensemble personnel de la galerie, via les tables user_* (clé stable
+        conversation + identifiant Telegram) : « favorites », « collection:<id> »,
+        et pour les médias « missing » (fichier introuvable au dernier contrôle)."""
+        if not subset:
+            return None, []
+        if subset == "favorites":
+            return ("EXISTS (SELECT 1 FROM user_favorites uf WHERE uf.conversation_id = m.conversation_id "
+                    "AND uf.message_id = m.message_id)"), []
+        if subset.startswith("collection:"):
+            cid = int(subset.split(":", 1)[1])
+            ordinal = " AND uci.media_ordinal IN (-1, md.ordinal)" if media else ""
+            return ("EXISTS (SELECT 1 FROM user_collection_items uci WHERE uci.collection_id = ? "
+                    f"AND uci.conversation_id = m.conversation_id AND uci.message_id = m.message_id{ordinal})"), [cid]
+        if subset == "missing" and media:
+            return "(md.file_path IS NOT NULL AND md.not_included = 0 AND md.file_exists = 0)", []
+        raise ValueError(f"sous-ensemble inconnu : {subset}")
+
     def _gallery_where(self, types, conversation_id, sender, year, archive_id,
-                       unique: bool = False) -> tuple[str, list]:
+                       unique: bool = False, subset: str | None = None,
+                       filename: str | None = None) -> tuple[str, list]:
         where = ["m.is_duplicate = 0", f"md.media_type IN ({','.join('?' * len(types))})"]
         params: list = list(types)
+        clause, extra = self._subset_clause(subset, media=True)
+        if clause:
+            where.append(clause)
+            params.extend(extra)
+        if filename and filename.strip():
+            pat = self._like(filename.strip())
+            where.append("(md.file_path LIKE ? ESCAPE '\\' OR md.title LIKE ? ESCAPE '\\')")
+            params.extend([pat, pat])
         if conversation_id:
             where.append("m.conversation_id = ?")
             params.append(conversation_id)
@@ -746,16 +779,19 @@ class LibraryRepository:
         return " AND ".join(where), params
 
     def gallery_count(self, types: tuple[str, ...], conversation_id: str | None = None, sender: str | None = None,
-                      year: str | None = None, archive_id: int | None = None, unique: bool = False) -> int:
-        w, p = self._gallery_where(types, conversation_id, sender, year, archive_id, unique)
+                      year: str | None = None, archive_id: int | None = None, unique: bool = False,
+                      subset: str | None = None, filename: str | None = None) -> int:
+        w, p = self._gallery_where(types, conversation_id, sender, year, archive_id, unique, subset, filename)
         return self.conn.execute(
             f"SELECT COUNT(*) FROM medias md JOIN messages m ON m.id = md.message_pk WHERE {w}", p).fetchone()[0]
 
     def gallery_page(self, types: tuple[str, ...], conversation_id: str | None = None, sender: str | None = None,
                      year: str | None = None, archive_id: int | None = None, newest_first: bool = True,
-                     offset: int = 0, limit: int = 200, unique: bool = False) -> list[MediaRow]:
-        """Médias de toute la bibliothèque (ou d'une conversation), paginés, avec leur contexte."""
-        w, p = self._gallery_where(types, conversation_id, sender, year, archive_id, unique)
+                     offset: int = 0, limit: int = 200, unique: bool = False, subset: str | None = None,
+                     filename: str | None = None) -> list[MediaRow]:
+        """Médias de toute la bibliothèque (ou d'une conversation), paginés, avec leur contexte.
+        subset : « favorites », « collection:<id> » ou « missing » ; filename : partie du nom."""
+        w, p = self._gallery_where(types, conversation_id, sender, year, archive_id, unique, subset, filename)
         order = "DESC" if newest_first else "ASC"
         rows = self.conn.execute(
             f"""SELECT md.*, m.archive_id, m.source_file, m.seq, m.date_local, m.sender, m.conversation_id AS cid,
@@ -775,7 +811,7 @@ class LibraryRepository:
 
     def all_links(self, conversation_id: str | None = None, sender: str | None = None, year: str | None = None,
                   archive_id: int | None = None, newest_first: bool = True, offset: int = 0,
-                  limit: int = 500) -> list[tuple]:
+                  limit: int = 500, subset: str | None = None, url_contains: str | None = None) -> list[tuple]:
         """[(url, conversation_id, nom, seq, date, expéditeur)]"""
         where, params = ["m.is_duplicate = 0"], []
         for cond, val in (("m.conversation_id = ?", conversation_id), ("m.sender = ?", sender),
@@ -783,6 +819,15 @@ class LibraryRepository:
             if val is not None and val != "":
                 where.append(cond)
                 params.append(val)
+        if subset == "missing":                  # « fichier introuvable » : sans objet pour un lien
+            return []
+        clause, extra = self._subset_clause(subset, media=False)
+        if clause:
+            where.append(clause)
+            params.extend(extra)
+        if url_contains and url_contains.strip():
+            where.append("l.url LIKE ? ESCAPE '\\'")
+            params.append(self._like(url_contains.strip()))
         order = "DESC" if newest_first else "ASC"
         return [tuple(r) for r in self.conn.execute(
             f"""SELECT l.url, m.conversation_id, c.name, m.seq, m.date_local, m.sender FROM links l

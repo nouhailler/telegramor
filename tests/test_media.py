@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
 
 from importer.import_manager import import_path
 from importer.media_scanner import resolve_media_path
-from tests.conftest import REAL_EXPORT, msg, page
+from tests.conftest import REFERENCE_HTML, msg, page
 
 
 def write_export(tmp: Path, history: str) -> Path:
@@ -64,12 +65,22 @@ def test_percent_encoded_path(tmp_path):
     assert err is None and path.name == "mon fichier.pdf"
 
 
-@pytest.mark.skipif(not REAL_EXPORT.is_dir(), reason="export réel absent de cette machine")
-def test_real_export_media():
-    res = import_path(REAL_EXPORT)
+def test_reference_export_media(tmp_path):
+    """Export complet reconstitué autour de la fixture fictive : photos et vidéo
+    présentes, mais la miniature vidéo référencée par le HTML n'existe pas
+    (nom différent de la vidéo, cas réel de Telegram Desktop)."""
+    d = tmp_path / "ChatExport"
+    (d / "photos").mkdir(parents=True)
+    (d / "video_files").mkdir()
+    shutil.copy(REFERENCE_HTML, d / "messages.html")
+    for name in ("photo_1@10-01-2026_20-28-43", "photo_2@01-03-2026_21-34-47"):
+        (d / "photos" / f"{name}.jpg").write_bytes(b"jpg")
+        (d / "photos" / f"{name}_thumb.jpg").write_bytes(b"jpg")
+    (d / "video_files" / "balade.mp4").write_bytes(b"mp4")
+    res = import_path(d)
     r = res.report
     assert (r.photos, r.videos) == (2, 1)
-    assert r.missing_file_list == ["video_files/jean.mp4_thumb.jpg"]
+    assert r.missing_file_list == ["video_files/plage.mp4_thumb.jpg"]
     video = next(m for c in res.conversations for msg_ in c.messages for m in msg_.media
                  if m.media_type.value == "video")
     assert video.file_exists is True and video.thumbnail_exists is False

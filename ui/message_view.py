@@ -343,7 +343,7 @@ class MessageView(QWidget):
             self.go_to_day(dlg.selected_day())
 
     def step_day(self, step: int, unit: str = "day") -> None:
-        """Jour (ou mois) précédent / suivant contenant des messages."""
+        """Jour, semaine ou mois précédent / suivant contenant des messages."""
         if not self.conv:
             return
         row = self._first_visible_row()

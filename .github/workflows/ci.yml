@@ -33,7 +33,7 @@ jobs:
             python3-pyside6.qtmultimedia python3-pyside6.qtmultimediawidgets python3-cryptography \
             qt6-svg-plugins fonts-dejavu-core libegl1 libgl1 libxkbcommon0 libfontconfig1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Analyse statique (flake8, règles pyflakes)
         run: python3 -m flake8 --select=F app database importer services ui tests main.py
@@ -74,14 +74,14 @@ jobs:
 
       - name: Résultats des tests
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: resultats-tests
           path: test-results.xml
           if-no-files-found: ignore
 
       - name: Paquet Debian
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: paquet-debian
           path: dist/*.deb

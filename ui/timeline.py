@@ -143,21 +143,31 @@ class Timeline(QTreeWidget):
 
 
 def neighbour_day(days: dict[str, int] | list[str], current: str | None, step: int, unit: str = "day") -> str | None:
-    """Jour ayant des messages avant/après `current` (unit = 'day' ou 'month')."""
+    """Jour ayant des messages avant/après `current`.
+
+    unit = 'day', 'week' (semaine ISO, du lundi au dimanche) ou 'month'. Pour la
+    semaine et le mois, le jour renvoyé est le premier jour actif de la période
+    visée (la précédente ou la suivante qui contient des messages)."""
     ordered = sorted(days)
     if not ordered:
         return None
     if current is None:
         return ordered[-1] if step < 0 else ordered[0]
-    if unit == "month":
-        cur = current[:7]
+    if unit in ("month", "week"):
+        if unit == "month":
+            def key(d: str):
+                return d[:7]
+        else:
+            def key(d: str):
+                return tuple(date.fromisoformat(d).isocalendar()[:2])
+        cur = key(current)
         if step > 0:
-            return next((d for d in ordered if d[:7] > cur), None)
-        prev_months = [d for d in ordered if d[:7] < cur]
-        if not prev_months:
+            return next((d for d in ordered if key(d) > cur), None)
+        before = [d for d in ordered if key(d) < cur]
+        if not before:
             return None
-        target = prev_months[-1][:7]
-        return next(d for d in ordered if d[:7] == target)
+        target = key(before[-1])
+        return next(d for d in ordered if key(d) == target)
     if step > 0:
         return next((d for d in ordered if d > current), None)
     prev = [d for d in ordered if d < current]

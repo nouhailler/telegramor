@@ -17,6 +17,11 @@ Telegram Desktop (HTML ou JSON), pour Debian 13 et les distributions dérivées.
 **Tout reste sur votre ordinateur** : aucun compte, aucun service en ligne,
 aucune télémétrie.
 
+> **Version 1.6** : galerie filtrable par nom de fichier, favoris, collection
+> ou fichiers introuvables ; navigation par semaine ; PDF avec pied de page et
+> numéros de page ; tous les tests exécutés en intégration continue grâce à
+> une fixture de référence entièrement fictive.
+>
 > **Version 1.5** : protection par mot de passe (bibliothèque chiffrée,
 > verrouillage), texte des images (OCR) et transcription des vocaux en local,
 > liens / contacts / documents, frise chronologique, dossier de preuve, mise à
@@ -44,6 +49,8 @@ aucune télémétrie.
 | **Fil de discussion** reconstitué à partir des citations | **Comparer** deux conversations, années ou périodes |
 | ![Diagnostic](docs/screenshots/diagnostic.png) | ![Reprise de lecture](docs/screenshots/reprise_lecture.png) |
 | **Diagnostic** de la bibliothèque | **Reprise de lecture** là où vous vous étiez arrêté |
+| ![Galerie filtrée sur une collection](docs/screenshots/galerie_filtres.png) | |
+| **Galerie** filtrée par nom, favoris, collection ou fichiers introuvables | |
 
 Interface en thème clair ou sombre (Ctrl+Maj+D). Système de design :
 [docs/rapport-refonte-graphique.md](docs/rapport-refonte-graphique.md).
@@ -53,7 +60,7 @@ Interface en thème clair ou sombre (Ctrl+Maj+D). Système de design :
 Téléchargez le fichier `.deb` de la [dernière version](https://github.com/nouhailler/telegramor/releases/latest), puis :
 
 ```bash
-sudo apt install ./telegram-archive-explorer_1.5.0_all.deb
+sudo apt install ./telegram-archive-explorer_1.6.0_all.deb
 ```
 
 L'application apparaît dans le menu (« Telegram Archive Explorer ») et se lance
@@ -136,7 +143,7 @@ doublon.
 | Galerie multimédia | Ctrl+M |
 | Galerie : copier la sélection vers un dossier | Ctrl+Maj+C |
 | Statistiques | Ctrl+Maj+S |
-| Jour précédent / suivant | Ctrl+PgPréc / Ctrl+PgSuiv (Maj : mois) |
+| Jour précédent / suivant | Ctrl+PgPréc / Ctrl+PgSuiv (Maj : mois ; Alt : semaine) |
 | Chronologie (années, mois, jours) | Ctrl+T |
 | Liste de tous les raccourcis | F1 |
 | Rechercher une conversation par son nom | Ctrl+K |
@@ -159,6 +166,12 @@ doublon.
   fichiers, audio, liens de toute la bibliothèque ; filtres conversation,
   expéditeur, année, tri ; taille des miniatures réglable ; double-clic pour
   ouvrir, clic droit pour *aller au message* ou ouvrir le dossier.
+  Second rang de filtres (1.6) :
+  - **nom de fichier** (ou partie de l'adresse, dans l'onglet *Liens*) ;
+  - **Afficher** : tous les éléments, *Mes favoris*, *Fichiers introuvables*
+    (d'après le dernier contrôle : importation ou *Vérifier l'archive*) ou
+    une **collection**. Ces filtres se combinent avec les autres, avec
+    *Masquer les fichiers identiques* et avec *Tout copier…*.
 - **Copier des médias vers un dossier** : dans la galerie, sélectionnez
   plusieurs éléments (Ctrl + clic, Maj + clic pour une plage, Ctrl+A), puis
   *Copier la sélection…* (Ctrl+Maj+C) ; *Tout copier…* prend tous les éléments
@@ -257,7 +270,8 @@ Telegram ni incluses dans les exports de conversations.
 
 - **Exporter** une conversation entière ou une période (Ctrl+E), les
   résultats d'une recherche, des favoris ou une collection :
-  - formats : HTML autonome et imprimable, PDF (A4 paginé), Markdown ou JSON ;
+  - formats : HTML autonome et imprimable, PDF (A4, pied de page avec titre
+    et « page n / total »), Markdown ou JSON ;
   - option *copier les pièces jointes à côté du document* ;
   - un aperçu (nombre de messages, période, participants, pièces jointes)
     précède la validation ;
@@ -532,7 +546,7 @@ archives › Localiser…*).
 
 Les tests couvrent :
 
-- le parseur (fichier de référence réel et cas synthétiques) et les médias ;
+- le parseur (fichier de référence fictif et cas synthétiques) et les médias ;
 - l'importation, séquentielle et parallèle, avec des résultats identiques ;
 - la base SQLite et ses migrations, dont v2 → v3 sans perte ;
 - la bibliothèque multi-archives ;
@@ -560,11 +574,12 @@ Le paquet et les résultats des tests sont conservés comme artefacts.
 L'interface y est testée hors écran : son rendu visuel n'est pas vérifié en
 CI.
 
-Le fichier de référence `tests/fixtures/reference/messages.html` est une copie
-d'un export réel : il n'est pas publié dans le dépôt. Sans lui, les tests qui en
-dépendent sont ignorés ; pour les exécuter, placez-y un export d'une seule page
-(`messages.html`) de votre choix (les valeurs attendues sont propres au fichier
-d'origine).
+Le fichier de référence `tests/fixtures/synthetic/reference_messages.html`
+reproduit la structure d'un vrai export Telegram Desktop (messages joints,
+réactions, réponse, photos, vidéo dont la miniature porte un autre nom), avec
+un contenu **entièrement fictif**. Il est publié : depuis la 1.6, la totalité
+des tests s'exécute aussi en CI, sans aucun test ignoré. Aucune archive
+personnelle n'est utilisée dans les tests ni dans les artefacts.
 
 ## Performances mesurées
 
@@ -669,5 +684,7 @@ docs/       ETAPE1…5, rapport-refonte-graphique.md, audit-fonctionnel-initial.
   `packaging/flatpak/io.github.nouhailler.Telegramor.yml`) mais n'ont pas
   encore été construits ni testés. Le paquet Debian reste la distribution
   officielle.
-- Le PDF produit par Qt suit une mise en page plus simple que la page HTML
-  imprimable.
+- Le PDF produit par Qt (pied de page et numéros de page depuis la 1.6) suit
+  une mise en page plus simple que la page HTML imprimable : Qt ne sait pas
+  garder un message entier sur une page (une ligne n'est jamais coupée, mais un
+  long message peut se poursuivre sur la page suivante).

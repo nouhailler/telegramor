@@ -1,9 +1,147 @@
-# Audit fonctionnel initial de Telegramor (version 1.2)
+# Audit fonctionnel de Telegramor
+
+Ce document contient deux audits :
+
+- **Partie A** : audit de la version 1.5 (29 novembre 2026), préalable à la
+  version 1.6. La mission d'évolution a été relancée alors que les versions
+  1.3 à 1.5 en avaient déjà réalisé l'essentiel. Cet audit vérifie donc,
+  dans le code, ce qui existe réellement, pour ne rien refaire.
+- **Partie B** : audit initial de la version 1.2, conservé pour l'historique.
+
+# Partie A — Audit de la version 1.5 (29 novembre 2026)
+
+Réalisé sur le commit `b919b68` (branche `main`), avant toute modification.
+
+## A.1 Synthèse
+
+Telegramor 1.5 couvre déjà la quasi-totalité de la mission :
+
+- recherche multicritère, notes, favoris, collections, fils, lecture ;
+- doublons SHA-256, diagnostic, sauvegarde, exports ;
+- statistiques comparatives, IA locale (Ollama), OCR et transcription ;
+- CI GitHub Actions verte sur les cinq dernières exécutions.
+
+Les manques réels sont peu nombreux, mais l'un d'eux touche la fiabilité :
+**un tiers de la suite de tests n'est jamais exécuté en CI.**
+
+## A.2 Analyse technique (état vérifié)
+
+| Domaine | Constat |
+|---|---|
+| Volume | Environ 21 000 lignes Python (hors `.venv`), 183 fonctions de test dans 22 fichiers. |
+| Architecture | Couches inchangées et respectées : `importer/` (sans Qt), `database/`, `services/` (testables sans Qt), `ui/`, `app/`. |
+| Base SQLite | Schéma v5 (`PRAGMA user_version`), migrations append-only. v3 : données personnelles `user_*` liées par (conversation, identifiant Telegram) ; v4 : `message_embeddings` ; v5 : `media_texts` et index FTS. |
+| Import | HTML et JSON (`result.json`), fusion, mise à jour d'une archive. Exports sources ouverts en lecture seule. |
+| Recherche | FTS5 + filtres + historique + recherches enregistrées + mode « par le sens » (`services/semantic_search.py`, fournisseur Ollama). Les textes de médias (OCR, transcription) sont fusionnés dans la recherche plein texte. |
+| `database/semantic.py` | Protocole `SemanticProvider`, **implémenté** par `services/semantic_search.py` depuis la 1.4. |
+| Données personnelles | Tables séparées `user_*`, jamais incluses dans les exports de conversations (testé). Fenêtre unique *Mon espace*. |
+| Médias | Empreintes SHA-256 non destructives, cache par chemin, taille et date ; option galerie *Masquer les fichiers identiques*. |
+| Galerie | Onglets par type ; filtres conversation, expéditeur, année, ordre ; menu contextuel (message, collection, favori, occurrences). |
+| Exports | HTML imprimable, PDF (Qt), Markdown, JSON ; portées conversation, période, recherche, favoris, collection ; dossier de preuve. |
+| Paramètres | `QSettings` (INI) ; données personnelles en base. |
+| Journaux | Aucun module `logging` : pas de journal disque, donc pas de fuite de contenu. |
+| Dépendances | Contrôle au démarrage (terminal) et fenêtre *Composants installés*. |
+| Paquet Debian | `packaging/build_deb.sh` ; données utilisateur jamais touchées. |
+| AppImage, Flatpak | Fichiers fournis (`packaging/appimage`, `packaging/flatpak`, `packaging/linux`), jamais construits. |
+| CI | `.github/workflows/ci.yml` : conteneur Debian 13, flake8 (règles F), compilation, pytest, `.deb` construit, vérifié, installé. |
+| Tests locaux (référence avant intervention) | Voir § A.7. |
+
+## A.3 Inventaire fonctionnel
+
+| Fonctionnalité | État constaté (v1.5) | Décision |
+|---|---|---|
+| Recherche multicritère | Existante (texte, expression exacte, exclusion, expéditeur, conversation, archive, période, type, médias, liens, nom de fichier, réponses, historique, recherches enregistrées, surlignage, pagination) | Conserver |
+| Recherche sémantique | Existante (Ollama local, facultative, index incrémental versionné par modèle) | Conserver |
+| Favoris et épingles | Existants, distincts des épingles Telegram | Conserver |
+| Annotations personnelles | Existantes, avec index FTS dédié | Conserver |
+| Collections et albums | Existantes (messages et médias) | Conserver ; **compléter** la galerie (filtre collection) |
+| Détection des doublons | Existante (messages, HTML, médias SHA-256) | Conserver |
+| Transcription audio/vidéo | Existante (faster-whisper ou whisper.cpp, facultative) | Conserver |
+| Navigation et marqueurs de lecture | Existants (repère, reprise Ctrl+R, aller à une date, jour et mois précédent/suivant) | **Compléter** : semaine précédente/suivante |
+| Fils de discussion | Existants | Conserver |
+| Exports et impression | Existants ; le PDF n'a ni pied de page ni numéros de page | **Compléter** le PDF |
+| Statistiques avancées | Existantes (période, nuage de mots cliquable, n-grammes, mots exclus, CSV, PNG) | Conserver |
+| Comparaisons statistiques | Existantes (normalisées par la durée) | Conserver |
+| IA locale | Existante (assistant sourcé, frise, mesures) | Conserver |
+| Diagnostic des archives | Existant | Conserver |
+| Sauvegarde et restauration | Existantes (ZIP vérifié, chiffrement facultatif) | Conserver |
+| Vérification des dépendances | Existante | Conserver |
+| Vérification des mises à jour | Existante, désactivée par défaut | Conserver |
+| Packaging alternatif | Partiel : fichiers fournis, non construits (outils absents) | Conserver, documenter honnêtement ; pas de construction possible ici |
+| CI GitHub Actions | Existante, mais **56 tests ignorés** faute de fixture publiée | **Corriger** (P0) |
+| Galerie enrichie | Partielle : ni recherche par nom de fichier, ni filtre favoris, collection ou fichiers introuvables dans la grille | **Compléter** |
+
+## A.4 Anomalies identifiées
+
+1. **Tests non exécutés en CI (P0).** 56 tests (parseur, base, recherche,
+   statistiques, interface) dépendent de `tests/fixtures/reference/messages.html`,
+   copie d'un export réel non publiée. En CI, ils sont convertis en
+   « ignorés » : une régression dans ces domaines passerait inaperçue. Un
+   57ᵉ test dépend d'un export réel dans `~/Téléchargements`.
+2. **Actions GitHub obsolètes.** `actions/checkout@v4` et
+   `actions/upload-artifact@v4` reposent sur Node.js 20, signalé déprécié par
+   GitHub.
+3. **Doublon technique dans le packaging.** `build_deb.sh` écrit son propre
+   fichier `.desktop` (« exports HTML »), alors que `packaging/linux/` en
+   fournit un à jour (« HTML ou JSON »), utilisé par l'AppImage et le Flatpak.
+   Deux sources de vérité divergentes.
+4. **PDF sans pagination visible.** Pas de numéro de page ni de rappel du
+   titre, contrairement à la page HTML imprimable.
+5. **Galerie incomplète** par rapport au besoin : on ne peut ni retrouver un
+   fichier par son nom, ni afficher les médias favoris, ceux d'une
+   collection ou les fichiers introuvables.
+6. **Rapport final incohérent.** `docs/rapport-evolutions-fonctionnelles.md`
+   est titré « version 1.3 » alors qu'il couvre la 1.5. Son tableau indique
+   « Packaging alternatif : étude seulement » et « Recherche sémantique : non
+   applicable » alors que ces éléments ont été livrés depuis.
+7. Aucune anomalie bloquante dans l'import, l'affichage, la recherche ou les
+   exports.
+
+## A.5 Doublons à éviter
+
+- **Galerie** : réutiliser `user_favorites` et `user_collection_items` (clé
+  stable), dans la requête existante `_gallery_where`. Pas de nouvelle table
+  ni de second écran.
+- **Navigation** : étendre `neighbour_day` (unité « semaine »), sans
+  nouveau mécanisme.
+- **PDF** : conserver `QTextDocument` + `QPdfWriter`, sans nouvelle
+  dépendance.
+- **Fixture** : un seul fichier de référence, fictif, utilisé partout, au
+  lieu d'un fichier réel ignoré.
+
+## A.6 Feuille de route retenue (version 1.6)
+
+| Priorité | Contenu |
+|---|---|
+| P0 | Fixture de référence fictive publiée : tous les tests exécutés en CI. Actions GitHub à jour. Fichier `.desktop` unique. |
+| P1 | Galerie : recherche par nom de fichier, filtre « Favoris / collection / fichiers introuvables ». PDF paginé avec pied de page. |
+| P2 | Navigation par semaine. |
+| P3 | Rien de nouveau : IA, OCR et transcription existent ; leur validation réelle exige une machine plus puissante (7 Go de RAM ici, aucun modèle d'embeddings installé). |
+| P4 | Rapport final corrigé, README, capture fictive de la galerie. |
+
+## A.7 Risques de régression
+
+- **Fixture fictive** : elle doit reproduire la structure du fichier réel
+  (identifiants, dates, messages joints, réactions, médias, chemin de
+  miniature incohérent) pour que les assertions gardent leur sens. Aucune
+  assertion ne doit être affaiblie.
+- **Galerie** : les nouveaux filtres doivent rester compatibles avec
+  l'option *Masquer les fichiers identiques* (même filtres dans la
+  sous-requête).
+- **PDF** : la mise en page manuelle ne doit pas tronquer de contenu.
+- **Paquet** : le nom du fichier `.desktop` installé reste inchangé
+  (`telegram-archive-explorer.desktop`).
+
+Tests de référence avant intervention (`.venv`, Debian 13) : 194 réussis, 1 ignoré
+(9 min 48 s). Détails dans le rapport
+final, complément 1.6.
+
+# Partie B — Audit initial de la version 1.2 (27 novembre 2026)
 
 Audit réalisé le 27 novembre 2026, avant toute évolution fonctionnelle, sur
 le commit `e00cda2` (branche `main`).
 
-## 1. Synthèse
+### 1. Synthèse
 
 Telegramor (Telegram Archive Explorer) est une application de bureau Python 3
 et PySide6 (Qt 6). Elle importe les exports **HTML** de Telegram Desktop dans
@@ -31,7 +169,7 @@ Volumétrie du code : environ 12 000 lignes Python, 9 fichiers de tests.
 - Résultat : 128 réussis et 1 ignoré, en 4 min 33 s dans `.venv`. Le test
   ignoré exige un export réel situé hors du dépôt.
 
-## 2. Analyse technique
+### 2. Analyse technique
 
 | Domaine | Constat |
 |---|---|
@@ -52,7 +190,7 @@ Volumétrie du code : environ 12 000 lignes Python, 9 fichiers de tests.
 | Paquet Debian | `packaging/build_deb.sh` (dpkg-deb) : `/usr/lib/telegram-archive-explorer`, lanceur, `.desktop`, icône, dépendances déclarées. Les données utilisateur (`~/.local/share/…`, `~/.config/…`) ne sont jamais touchées par le paquet. |
 | CI | **Aucune** (pas de dossier `.github/`). |
 
-## 3. Inventaire fonctionnel
+### 3. Inventaire fonctionnel
 
 | Fonctionnalité | État constaté | Décision |
 |---|---|---|
@@ -76,7 +214,7 @@ Volumétrie du code : environ 12 000 lignes Python, 9 fichiers de tests.
 | Packaging alternatif | **Absent** | Étude, reportée (voir § 6) |
 | CI GitHub Actions | **Absente** | **Créer** (tests et construction du `.deb`) |
 
-## 4. Anomalies identifiées
+### 4. Anomalies identifiées
 
 1. **Aucune intégration continue.** Une régression ne peut être détectée
    qu'à la main.
@@ -91,7 +229,7 @@ Volumétrie du code : environ 12 000 lignes Python, 9 fichiers de tests.
    performance sur 100 000 messages sont acceptables mais à surveiller en CI.
 6. Pas d'anomalie bloquante dans l'import, la recherche ou l'affichage.
 
-## 5. Doublons techniques ou fonctionnels à éviter
+### 5. Doublons techniques ou fonctionnels à éviter
 
 - **Doublons.** Le dédoublonnage des médias doit compléter `is_duplicate`
   (messages) et `archive_files` (HTML), sans créer de troisième mécanisme
@@ -107,7 +245,7 @@ Volumétrie du code : environ 12 000 lignes Python, 9 fichiers de tests.
   `last_seq` sans les remplacer : position d'affichage d'un côté, lecture la
   plus avancée de l'autre.
 
-## 6. Priorités retenues
+### 6. Priorités retenues
 
 | Priorité | Contenu |
 |---|---|
@@ -117,7 +255,7 @@ Volumétrie du code : environ 12 000 lignes Python, 9 fichiers de tests.
 | P3 | Recherche sémantique, IA locale, transcription, AppImage et Flatpak : à n'engager qu'après consolidation, sinon reportés et documentés |
 | P4 | Vérification des mises à jour, README, captures fictives |
 
-## 7. Risques de régression
+### 7. Risques de régression
 
 - **Migration v3.** Elle doit uniquement *ajouter* des tables, sans toucher
   aux tables importées. Elle doit être testée sur une base v2 existante.
@@ -133,7 +271,7 @@ Volumétrie du code : environ 12 000 lignes Python, 9 fichiers de tests.
 - **Interface.** Les menus et raccourcis existants doivent rester inchangés
   (comparaison automatique).
 
-## 8. Recommandations d'architecture
+### 8. Recommandations d'architecture
 
 1. **Séparer les données.** Les données personnelles vont dans des tables
    dédiées, préfixées `user_`. Elles sont liées par `(conversation_id,

@@ -28,18 +28,10 @@ export PYTHONDONTWRITEBYTECODE=1
 exec /usr/bin/python3 /usr/lib/$PKG/main.py "\$@"
 LAUNCH
 
-cat > "$STAGE/usr/share/applications/$PKG.desktop" <<DESKTOP
-[Desktop Entry]
-Type=Application
-Name=Telegram Archive Explorer
-GenericName=Explorateur d'archives Telegram
-Comment=Parcourir et rechercher dans des exports HTML de Telegram, hors ligne
-Exec=$PKG
-Icon=$PKG
-Terminal=false
-Categories=Office;Utility;
-Keywords=telegram;archive;export;recherche;
-DESKTOP
+# Fichier .desktop commun (packaging/linux), partagé avec l'AppImage et le Flatpak ;
+# seul le nom de l'icône diffère (le paquet installe l'icône sous le nom du paquet).
+sed "s/^Icon=.*/Icon=$PKG/" packaging/linux/io.github.nouhailler.Telegramor.desktop \
+    > "$STAGE/usr/share/applications/$PKG.desktop"
 
 SIZE=$(du -sk "$STAGE/usr" | cut -f1)
 cat > "$STAGE/DEBIAN/control" <<CONTROL
@@ -54,8 +46,8 @@ Recommends: python3-pyside6.qtmultimedia, python3-pyside6.qtmultimediawidgets, p
 Suggests: python3-numpy, tesseract-ocr, tesseract-ocr-fra, ffmpeg
 Maintainer: nouhailler <nouhailler@users.noreply.github.com>
 Homepage: https://github.com/nouhailler/telegramor
-Description: explorateur local d'exports HTML de Telegram
- Telegram Archive Explorer importe les exports HTML de Telegram Desktop dans
+Description: explorateur local d'exports Telegram (HTML ou JSON)
+ Telegram Archive Explorer importe les exports HTML ou JSON de Telegram Desktop dans
  une bibliothèque locale SQLite (recherche plein texte FTS5) et les affiche
  dans une interface proche de Telegram : conversations, recherche globale,
  galerie de médias, statistiques et chronologie, favoris, notes et

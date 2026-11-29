@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QAbstractListModel, QEvent, QModelIndex, QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPixmap
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QListView, QMenu,
+    QAbstractItemView, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+    QListView, QMenu,
     QPushButton, QSizePolicy, QSlider,
     QStackedWidget, QTabBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
@@ -17,6 +18,7 @@ from app import design, icons
 from database.models import MediaRow
 from database.repositories import LibraryRepository, media_label
 from services.media_service import ThumbnailLoader, human_size, open_url, open_with_system, show_in_folder
+from services.personal_data import PersonalData
 
 from .components import dialog_header
 from .export_dialog import copy_to_folder
@@ -55,7 +57,8 @@ class GalleryModel(QAbstractListModel):
         self.beginResetModel()
         self.args = args
         self.total = self.repo.gallery_count(args["types"], args.get("conversation_id"), args.get("sender"),
-                                             args.get("year"), args.get("archive_id"), args.get("unique", False))
+                                             args.get("year"), args.get("archive_id"), args.get("unique", False),
+                                             args.get("subset"), args.get("filename"))
         self.items = self.repo.gallery_page(offset=0, limit=PAGE, **args)
         self._icons.clear()
         self._keys.clear()
@@ -167,10 +170,34 @@ class GalleryWindow(QDialog):
         self.month = QLabel()
         self.month.setProperty("role", "caption")
 
+        # Second rang de filtres : nom de fichier et sous-ensemble personnel
+        # (favoris, collection) ou fichiers introuvables.
+        self.name_filter = QLineEdit()
+        self.name_filter.setPlaceholderText("Nom de fichier ou adresse…")
+        self.name_filter.setClearButtonEnabled(True)
+        self.name_filter.setToolTip("Affiche les éléments dont le nom de fichier (ou l'adresse, pour les liens) "
+                                    "contient ce texte")
+        self.name_filter.setAccessibleName("Filtrer par nom de fichier")
+        self.name_filter.setMinimumWidth(200)
+        self._name_timer = QTimer(self, singleShot=True, interval=300)
+        self._name_timer.timeout.connect(self.reload)
+        self.name_filter.textChanged.connect(lambda _t: self._name_timer.start())
+        self.subset = QComboBox()
+        self.subset.setToolTip("Restreindre aux favoris, à une collection ou aux fichiers introuvables")
+        self.subset.setAccessibleName("Afficher")
+        self.subset.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.subset.setMinimumContentsLength(18)
+
         bar = QFrame(objectName="Toolbar")
-        filters = QHBoxLayout(bar)
-        filters.setContentsMargins(12, 8, 12, 8)
+        rows = QVBoxLayout(bar)
+        rows.setContentsMargins(12, 8, 12, 8)
+        rows.setSpacing(6)
+        filters = QHBoxLayout()
         filters.setSpacing(8)
+        rows.addLayout(filters)
+        filters2 = QHBoxLayout()
+        filters2.setSpacing(8)
+        rows.addLayout(filters2)
         self._filter_icons: list[tuple[QLabel, str]] = []
         for icon_name, tip, combo in (("chat", "Conversation", self.conv), ("user", "Expéditeur", self.sender),
                                       ("calendar", "Année", self.year), ("sort", "Ordre", self.order)):
@@ -184,8 +211,16 @@ class GalleryWindow(QDialog):
         self.unique_check = QCheckBox("Masquer les fichiers identiques")
         self.unique_check.setToolTip("N'affiche qu'une occurrence des fichiers strictement identiques (SHA-256). "
                                      "Les empreintes se calculent via Fichier › Fichiers identiques.")
-        filters.addWidget(self.unique_check)
         filters.addStretch(1)
+        for icon_name, tip, widget in (("search", "Nom de fichier", self.name_filter),
+                                       ("star", "Afficher", self.subset)):
+            ic = QLabel(toolTip=tip)
+            self._filter_icons.append((ic, icon_name))
+            filters2.addWidget(ic)
+            filters2.addWidget(widget)
+            filters2.addSpacing(6)
+        filters2.addWidget(self.unique_check)
+        filters2.addStretch(1)
         self.size_icon = QLabel(toolTip="Taille des miniatures")
         filters.addWidget(self.size_icon)
         filters.addWidget(self.size_slider)
@@ -287,6 +322,7 @@ class GalleryWindow(QDialog):
         for c in (self.conv, self.sender, self.year, self.order):
             c.currentIndexChanged.connect(self.reload)
         self.unique_check.toggled.connect(self.reload)
+        self.subset.currentIndexChanged.connect(self.reload)
         self.personal = None          # PersonalData, fourni par la fenêtre principale
         self.size_slider.valueChanged.connect(self._apply_size)
         self.resize(1180, 800)
@@ -321,6 +357,33 @@ class GalleryWindow(QDialog):
         self.year.addItem("Toutes", None)
         for y in self.repo.years():
             self.year.addItem(y, y)
+        self.refresh_subsets()
+
+    def refresh_subsets(self) -> None:
+        """(Re)remplit le choix « Afficher » : tout, favoris, introuvables, puis une entrée par collection."""
+        current = self.subset.currentData()
+        self.subset.blockSignals(True)
+        self.subset.clear()
+        self.subset.addItem("Tous les éléments", None)
+        self.subset.addItem(icons.icon("star"), "Mes favoris", "favorites")
+        self.subset.addItem(icons.icon("alert"), "Fichiers introuvables", "missing")
+        collections = PersonalData(self.repo.db).collections()
+        if collections:
+            self.subset.insertSeparator(self.subset.count())
+        for c in collections:
+            self.subset.addItem(icons.icon("collection"), f"Collection : {c.name}", f"collection:{c.id}")
+        i = self.subset.findData(current)
+        self.subset.setCurrentIndex(max(i, 0))
+        self.subset.blockSignals(False)
+        if i < 0 and current is not None:          # collection supprimée entre-temps
+            self.reload()
+
+    def changeEvent(self, event) -> None:  # noqa: N802
+        """Collections créées, renommées ou supprimées dans « Mon espace » : prises
+        en compte quand la galerie redevient la fenêtre active."""
+        super().changeEvent(event)
+        if event.type() == QEvent.ActivationChange and self.isActiveWindow() and hasattr(self, "model"):
+            self.refresh_subsets()
 
     def set_conversation(self, conv_id: str | None) -> None:
         i = self.conv.findData(conv_id)
@@ -329,7 +392,8 @@ class GalleryWindow(QDialog):
     def filters(self) -> dict:
         return dict(conversation_id=self.conv.currentData(), sender=self.sender.currentData(),
                     year=self.year.currentData(), newest_first=self.order.currentData(),
-                    unique=self.unique_check.isChecked())
+                    unique=self.unique_check.isChecked(), subset=self.subset.currentData(),
+                    filename=self.name_filter.text().strip() or None)
 
     def reload(self) -> None:
         tab = self.tabs.currentIndex()
@@ -352,7 +416,7 @@ class GalleryWindow(QDialog):
         if TABS[tab][0] == "Liens":
             self.table.setHeaderLabels(["Lien", "Conversation", "Expéditeur", "Date"])
             rows = self.repo.all_links(f["conversation_id"], f["sender"], f["year"], None, f["newest_first"],
-                                       limit=5000)
+                                       limit=5000, subset=f["subset"], url_contains=f["filename"])
             self.unique_check.setEnabled(False)
             for url, cid, cname, seq, date, sender in rows:
                 it = QTreeWidgetItem([url, cname, sender or "", short_date(date)])
@@ -429,7 +493,8 @@ class GalleryWindow(QDialog):
         if not types:
             return []
         f = self.filters()
-        total = self.repo.gallery_count(types, f["conversation_id"], f["sender"], f["year"], None, f["unique"])
+        total = self.repo.gallery_count(types, f["conversation_id"], f["sender"], f["year"], None, f["unique"],
+                                        f["subset"], f["filename"])
         return self.repo.gallery_page(types=types, offset=0, limit=max(total, 1), **f)
 
     def copy_all(self) -> None:
@@ -505,6 +570,7 @@ class GalleryWindow(QDialog):
                 QMessageBox.warning(self, "Nouvelle collection", str(exc))
                 return
             self.personal.add_to_collection(cid, m.conversation_id, m.message_id, m.ordinal)
+            self.refresh_subsets()
 
     def _grid_menu(self, pos) -> None:
         idx = self.grid.indexAt(pos)

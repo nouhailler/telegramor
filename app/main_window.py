@@ -34,7 +34,7 @@ from .settings import ZOOM_STEPS, AppSettings
 from .styles import apply_theme, theme_for
 
 APP_NAME = "Telegram Archive Explorer"
-APP_VERSION = "1.5"
+APP_VERSION = "1.6"
 ICON_PATH = Path(__file__).parent / "resources" / "icon.svg"
 
 
@@ -401,6 +401,8 @@ class MainWindow(QMainWindow):
         self._add(g, "Jour &précédent", lambda: mv.step_day(-1), "Ctrl+PgUp")
         self._add(g, "Jour &suivant", lambda: mv.step_day(1), "Ctrl+PgDown")
         self._add(g, "&Mois précédent", lambda: mv.step_day(-1, "month"), "Ctrl+Shift+PgUp")
+        self._add(g, "Semaine pré&cédente", lambda: mv.step_day(-1, "week"), "Ctrl+Alt+PgUp")
+        self._add(g, "Semaine sui&vante", lambda: mv.step_day(1, "week"), "Ctrl+Alt+PgDown")
         self._add(g, "M&ois suivant", lambda: mv.step_day(1, "month"), "Ctrl+Shift+PgDown")
         self._add(g, "Afficher la &chronologie", self.show_timeline, "Ctrl+T")
         g.addSeparator()
@@ -869,6 +871,7 @@ class MainWindow(QMainWindow):
                 ("Rechercher dans la conversation", "Ctrl+F  (Entrée / Maj+Entrée)"),
                 ("Recherche avancée", "Ctrl+Maj+A"), ("Rechercher une conversation par nom", "Ctrl+K"),
                 ("Aller à une date", "Ctrl+G"), ("Jour précédent / suivant", "Ctrl+PgPréc / Ctrl+PgSuiv"),
+                ("Semaine précédente / suivante", "Ctrl+Alt+PgPréc / PgSuiv"),
                 ("Mois précédent / suivant", "Ctrl+Maj+PgPréc / PgSuiv"), ("Chronologie", "Ctrl+T"),
                 ("Premier / dernier message", "Ctrl+Début / Ctrl+Fin"), ("Revenir après un saut", "Alt+←"),
                 ("Panneau d'informations", "Ctrl+I"), ("Zoom avant / arrière / normal", "Ctrl++ / Ctrl+− / Ctrl+0"),
