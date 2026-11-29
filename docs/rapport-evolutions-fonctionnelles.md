@@ -314,7 +314,7 @@ passent localement (161 réussis). Toutes les nouvelles fonctions de la 1.3
 sont testées sur données synthétiques et s'exécutent donc en CI.
 
 GitHub signale que `actions/checkout@v4` et `actions/upload-artifact@v4`
-visent Node.js 20, désormais déprécié. *Corrigé en 1.6 (passage en v5).*
+visent Node.js 20, désormais déprécié. *Corrigé en 1.6 (checkout v5, upload-artifact v6).*
 
 *Depuis la 1.6, les 56 tests ignorés s'exécutent aussi en CI : voir le
 complément 1.6.*
@@ -562,7 +562,7 @@ menu ni raccourci existant n'a été modifié.
 | Navigation | *Aller › Semaine précédente / suivante* (Ctrl+Alt+PgPréc / PgSuiv), semaines ISO, semaines vides sautées. `neighbour_day` étendu, sans nouveau mécanisme. | `ui/timeline.py`, `app/main_window.py` |
 | PDF | Pagination manuelle : pied de page « titre · page n / total » (titre tronqué si trop long), métriques à 96 ppp, aucune ligne coupée. Toujours `QTextDocument` + `QPdfWriter`, sans nouvelle dépendance. Profite aussi au rapport PDF du dossier de preuve. | `services/conversation_export.py` |
 | Packaging | Le `.deb` dérive son `.desktop` du fichier commun `packaging/linux/` (seule l'icône change) ; description du paquet mise à jour (HTML ou JSON) ; entrée 1.6.0 dans les métadonnées AppStream. | `packaging/build_deb.sh`, `packaging/linux/…metainfo.xml` |
-| CI | `actions/checkout@v5` et `actions/upload-artifact@v5` (Node.js 24). | `.github/workflows/ci.yml` |
+| CI | `actions/checkout@v5` et `actions/upload-artifact@v6` (Node.js 24). | `.github/workflows/ci.yml` |
 
 ### 4. Fonctionnalités nouvelles
 

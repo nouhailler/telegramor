@@ -29,9 +29,10 @@ def test_reference_fixture_is_published_and_fictitious():
     # suivie par git : jamais ignorée comme l'ancienne copie d'export réel
     root = REFERENCE_HTML.parents[3]
     if (root / ".git").exists():
-        ignored = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", str(REFERENCE_HTML)],
-                                 capture_output=True)
-        assert ignored.returncode == 1
+        # safe.directory : en CI, le conteneur n'est pas propriétaire du dépôt cloné
+        ignored = subprocess.run(["git", "-c", f"safe.directory={root}", "-C", str(root),
+                                  "check-ignore", "-q", str(REFERENCE_HTML)], capture_output=True, text=True)
+        assert ignored.returncode == 1, ignored.stderr     # 0 = ignoré, 1 = suivi, 128 = erreur
 
 
 # --------------------------------------------------------------------------- #

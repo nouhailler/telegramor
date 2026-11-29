@@ -74,14 +74,14 @@ jobs:
 
       - name: Résultats des tests
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: resultats-tests
           path: test-results.xml
           if-no-files-found: ignore
 
       - name: Paquet Debian
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: paquet-debian
           path: dist/*.deb
