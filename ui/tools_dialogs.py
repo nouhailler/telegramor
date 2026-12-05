@@ -220,7 +220,7 @@ class DiagnosticsDialog(QDialog):
         path, _ = QFileDialog.getSaveFileName(self, "Exporter le rapport", str(Path(base) / "diagnostic-telegramor.md"),
                                               "Markdown (*.md);;Texte (*.txt)")
         if path:
-            Path(path).write_text(self.report.to_markdown(), encoding="utf-8")
+            Path(path).write_text(self.report.to_markdown(), encoding="utf-8", newline="\n")
             show_in_folder(Path(path))
 
     def _rebuild(self) -> None:

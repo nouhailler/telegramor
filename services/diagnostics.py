@@ -264,7 +264,7 @@ def run_diagnostics(db: Database, repo: LibraryRepository, scan_orphans: bool = 
                         continue          # pages de l'export et fichiers à la racine
                     full = Path(dirpath) / name
                     if str(full.resolve()) not in refs:
-                        orphans.append(str(rel_dir / name))
+                        orphans.append((rel_dir / name).as_posix())      # « / » sur tous les systèmes
                         try:
                             size += full.stat().st_size
                         except OSError:
