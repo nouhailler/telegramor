@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import json
-import stat
 import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -14,6 +13,7 @@ import pytest
 from database.db_manager import Database
 from services import backup, conversation_export as cx, dependencies, diagnostics, media_dedup, update_check
 from services.personal_data import PersonalData
+from tests.conftest import assert_private
 
 
 def _snapshot(folder: Path) -> dict[str, tuple[int, int]]:
@@ -124,7 +124,7 @@ def test_backup_and_restore(synthetic_lib, tmp_path):
     settings.write_text("[ui]\ndark_mode=true\n")
     dest = tmp_path / "sauvegardes" / backup.default_backup_name()
     man = backup.create_backup(db, dest, "1.3", settings_file=settings)
-    assert stat.S_IMODE(dest.stat().st_mode) == 0o600
+    assert_private(dest)
     assert set(man.contents) == {backup.LIBRARY, backup.PERSONAL, backup.SETTINGS}
     read = backup.read_manifest(dest)
     assert read.personal_counts["notes"] == 1 and "Bibliothèque complète" in read.describe()

@@ -9,7 +9,9 @@ Les noms de paquets Debian ont été vérifiés sur Debian 13 (trixie).
 from __future__ import annotations
 
 import importlib
+import os
 import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +28,7 @@ class Dependency:
     purpose: str                    # à quoi il sert
     without: str                    # conséquence de son absence
     command: str | None = None      # exécutable (au lieu d'un module)
+    winget: str = ""                # identifiant winget (Windows), pour un exécutable
 
 
 DEPENDENCIES: list[Dependency] = [
@@ -60,10 +63,11 @@ DEPENDENCIES: list[Dependency] = [
                "La protection par mot de passe n'est pas disponible."),
     Dependency("tesseract", "Tesseract OCR (avec le français)", False, None, "tesseract-ocr tesseract-ocr-fra",
                "tesseract tesseract-langpack-fra", None, "Lecture du texte contenu dans les images (OCR local)",
-               "Le texte des images n'est pas cherchable.", command="tesseract"),
+               "Le texte des images n'est pas cherchable.", command="tesseract",
+               winget="UB-Mannheim.TesseractOCR"),
     Dependency("ffmpeg", "FFmpeg", False, None, "ffmpeg", "ffmpeg-free", None,
                "Conversion des messages vocaux et vidéos avant leur transcription",
-               "La transcription n'est pas disponible.", command="ffmpeg"),
+               "La transcription n'est pas disponible.", command="ffmpeg", winget="Gyan.FFmpeg"),
     Dependency("whisper", "faster-whisper (transcription locale)", False, "faster_whisper", "", "",
                "faster-whisper", "Transcription des messages vocaux et des vidéos, sur cet ordinateur",
                "Les messages vocaux ne sont pas cherchables (whisper.cpp, s'il est installé, est aussi accepté)."),
@@ -87,7 +91,7 @@ def _check(dep: Dependency) -> DependencyStatus:
         try:
             from PySide6.QtCore import QLibraryInfo
             plugins = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath)) / "imageformats"
-            found = any(plugins.glob("libqsvg*"))
+            found = any(plugins.glob("*qsvg*"))          # libqsvg.so (Linux), qsvg.dll (Windows)
             return DependencyStatus(dep, found, str(plugins))
         except Exception:
             return DependencyStatus(dep, False)
@@ -98,6 +102,18 @@ def _check(dep: Dependency) -> DependencyStatus:
         return DependencyStatus(dep, False, str(exc).splitlines()[0][:160])
 
 
+def package_label(dep: Dependency, distro: str | None = None) -> str:
+    """Nom du paquet à afficher pour ce système."""
+    distro = distro or detect_distribution()
+    if distro == "windows":
+        if dep.winget:
+            return f"winget {dep.winget}"
+        return "inclus dans l'application" if frozen() and dep.required else (dep.pip or "inclus avec Qt")
+    if distro == "fedora":
+        return dep.fedora or (dep.pip or "")
+    return dep.debian or (dep.pip or "")
+
+
 def check_all() -> list[DependencyStatus]:
     return [_check(d) for d in DEPENDENCIES]
 
@@ -106,8 +122,19 @@ def missing(required_only: bool = False) -> list[DependencyStatus]:
     return [s for s in check_all() if not s.available and (s.dep.required or not required_only)]
 
 
-def detect_distribution(os_release: Path = Path("/etc/os-release")) -> str:
-    """'debian' (Debian, Ubuntu, Mint…), 'fedora', 'arch' ou 'autre'."""
+def frozen() -> bool:
+    """Application empaquetée (PyInstaller) : les modules Python sont intégrés."""
+    return bool(getattr(sys, "frozen", False))
+
+
+OS_RELEASE = Path("/etc/os-release")
+
+
+def detect_distribution(os_release: Path = OS_RELEASE) -> str:
+    """'windows', 'debian' (Debian, Ubuntu, Mint…), 'fedora', 'arch' ou 'autre'.
+    Un fichier os-release explicite (tests) est lu sur tous les systèmes."""
+    if os.name == "nt" and os_release == OS_RELEASE:
+        return "windows"
     try:
         data = dict(line.split("=", 1) for line in os_release.read_text().splitlines() if "=" in line)
     except OSError:
@@ -128,6 +155,17 @@ def install_command(statuses: list[DependencyStatus], distro: str | None = None)
     if not todo:
         return ""
     distro = distro or detect_distribution()
+    if distro == "windows":
+        lines = []
+        progs = [d.winget for d in todo if d.winget]
+        if progs:                        # winget : gestionnaire de paquets intégré à Windows 10 et 11
+            lines += [f"winget install --id {w} -e" for w in progs]
+        pips = [d.pip for d in todo if not d.winget and d.pip]
+        if pips:
+            prefix = ("# Absent de l'application empaquetée (à signaler) : " if frozen()
+                      else "# Installation depuis les sources : ")
+            lines.append(prefix + "py -m pip install " + " ".join(dict.fromkeys(pips)))
+        return " ; ".join(lines)         # une seule ligne, à coller dans PowerShell
     if distro in ("debian", "fedora"):
         names = [getattr(d, distro) for d in todo if getattr(d, distro)]
         tool = "sudo apt install " if distro == "debian" else "sudo dnf install "

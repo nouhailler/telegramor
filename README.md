@@ -96,6 +96,43 @@ d'installation à copier. L'application n'installe jamais rien elle-même. Si
 un composant obligatoire manque, `telegram-archive-explorer` l'explique dans
 le terminal au lieu de planter.
 
+## Windows 10 et 11 (expérimental)
+
+Une version Windows 64 bits autonome est construite par l'intégration
+continue (`packaging/windows/`, PyInstaller). Elle se présente sous la forme
+d'un dossier à décompresser : `Telegramor-<version>-windows-x64.zip`
+(≈ 70 Mo), sans installation ni droits d'administrateur. Lancez
+`Telegramor.exe`.
+
+- **Premier lancement** : l'application n'est pas signée par un certificat
+  payant. Windows SmartScreen affiche donc « Windows a protégé votre
+  ordinateur » : *Informations complémentaires* › *Exécuter quand même*.
+  Vérifiez l'archive avec son empreinte SHA-256 publiée.
+- **Données** : bibliothèque dans
+  `%LOCALAPPDATA%\telegram-archive-explorer\`, réglages dans
+  `%APPDATA%\TelegramArchiveExplorer\TelegramArchiveExplorer.ini`. Pour
+  mettre à jour, remplacez le dossier de l'application : vos données restent
+  en place.
+- **Protection par mot de passe** : Windows n'offre pas de dossier en mémoire
+  vive. Pendant l'utilisation, la copie déchiffrée est donc conservée **sur le
+  disque**, dans un dossier privé de votre compte, puis effacée à la
+  fermeture. L'application l'indique dans *Fichier › Protection par mot de
+  passe*.
+- **Composants facultatifs** : *Aide › Composants installés* donne les
+  commandes `winget` (Tesseract, FFmpeg). Pour l'IA locale, installez Ollama
+  pour Windows.
+- **Construire soi-même** (PowerShell, Python 3.11 ou plus) :
+
+```powershell
+py -m pip install -r packaging\windows\requirements-windows.txt
+powershell -ExecutionPolicy Bypass -File packaging\windows\build_windows.ps1
+```
+
+La CI exécute toute la suite de tests sous Windows, construit l'application,
+puis l'essaie : import d'un export fictif en ligne de commande, avec plusieurs
+processus, et démarrage de l'interface hors écran. L'affichage réel sur un
+bureau Windows reste à valider.
+
 ## Autres distributions : AppImage et Flatpak (expérimental)
 
 Les fichiers de construction sont fournis, mais n'ont pas encore été
@@ -673,6 +710,9 @@ docs/       ETAPE1…5, rapport-refonte-graphique.md, audit-fonctionnel-initial.
 ## État du projet et limitations connues
 
 - Formats d'export pris en charge : HTML et JSON de Telegram Desktop.
+- Version Windows : tests, construction et démarrage vérifiés en CI
+  (`windows-latest`), mais pas encore essayée sur un vrai bureau Windows. La
+  protection par mot de passe y garde la copie de travail sur le disque.
 - L'IA locale, l'OCR et la transcription n'ont été testés qu'avec des moteurs
   simulés (faux serveur Ollama, faux exécutables tesseract, whisper-cli et
   ffmpeg) : leur qualité et leur vitesse réelles dépendent des modèles et de

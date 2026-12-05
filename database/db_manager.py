@@ -16,13 +16,22 @@ APP_DIR_NAME = "telegram-archive-explorer"
 DB_FILE_NAME = "bibliotheque.sqlite"
 
 
+def user_data_dir() -> Path:
+    """Dossier des données de l'utilisateur : ~/.local/share (Linux, ou
+    $XDG_DATA_HOME) ; %LOCALAPPDATA% sous Windows (données propres à ce poste,
+    jamais synchronisées par le profil itinérant)."""
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / APP_DIR_NAME
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / APP_DIR_NAME
+
+
 def default_db_path() -> Path:
-    """~/.local/share/telegram-archive-explorer/bibliotheque.sqlite (ou $TAE_DB)."""
+    """<dossier des données>/bibliotheque.sqlite (ou $TAE_DB), voir user_data_dir."""
     env = os.environ.get("TAE_DB")
     if env:
         return Path(env).expanduser()
-    base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    return base / APP_DIR_NAME / DB_FILE_NAME
+    return user_data_dir() / DB_FILE_NAME
 
 
 # Trigger d'indexation plein texte des nouveaux messages. Il est suspendu

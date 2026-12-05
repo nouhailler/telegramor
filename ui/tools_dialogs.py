@@ -220,7 +220,7 @@ class DiagnosticsDialog(QDialog):
         path, _ = QFileDialog.getSaveFileName(self, "Exporter le rapport", str(Path(base) / "diagnostic-telegramor.md"),
                                               "Markdown (*.md);;Texte (*.txt)")
         if path:
-            Path(path).write_text(self.report.to_markdown(), encoding="utf-8")
+            Path(path).write_text(self.report.to_markdown(), encoding="utf-8", newline="\n")
             show_in_folder(Path(path))
 
     def _rebuild(self) -> None:
@@ -543,7 +543,7 @@ class DependenciesDialog(QDialog):
         table.setWordWrap(True)
         for r, s in enumerate(statuses):
             kind = "obligatoire" if s.dep.required else "facultatif"
-            name = QTableWidgetItem(f"{s.dep.label}\n{s.dep.debian} ({kind})")
+            name = QTableWidgetItem(f"{s.dep.label}\n{dependencies.package_label(s.dep)} ({kind})")
             state = QTableWidgetItem("Installé" if s.available else "Absent")
             state.setIcon(icons.icon("check" if s.available else "alert",
                                      t.success if s.available else (t.danger if s.dep.required else t.warning), 16))
@@ -568,14 +568,15 @@ class DependenciesDialog(QDialog):
         row.addWidget(self.cmd, 1)
         row.addWidget(copy)
         note = QLabel("Telegramor n'installe jamais rien lui-même : copiez la commande et exécutez-la dans un "
-                      "terminal. Redémarrez ensuite l'application.")
+                      + ("terminal PowerShell" if dependencies.detect_distribution() == "windows" else "terminal")
+                      + ". Redémarrez ensuite l'application.")
         note.setWordWrap(True)
         note.setProperty("role", "caption")
         close = QPushButton("Fermer")
         close.setProperty("variant", "primary")
         close.clicked.connect(self.accept)
         lay = _header_layout(self, "Composants de Telegramor",
-                             f"Distribution détectée : {dependencies.detect_distribution()}", "shield")
+                             f"Système détecté : {dependencies.detect_distribution()}", "shield")
         lay.addWidget(table, 1)
         cap = QLabel("COMMANDE D'INSTALLATION DES COMPOSANTS ABSENTS")
         cap.setProperty("role", "overline")

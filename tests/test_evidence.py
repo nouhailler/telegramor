@@ -10,6 +10,7 @@ import pytest
 
 from services import conversation_export as cx
 from services import evidence
+from tests.conftest import assert_private
 
 
 def _extract(zip_path, dest):
@@ -29,7 +30,7 @@ def test_build_and_verify_evidence(qapp, synthetic_lib, tmp_path):
                                   conv_names={c.id: c.name for c in convs.values()})
     assert out.messages == 3 and out.pieces == 2 and out.pdf and not out.sources_changed
     assert out.sha256 == evidence.sha256_file(tmp_path / "dossier.zip")
-    assert oct((tmp_path / "dossier.zip").stat().st_mode & 0o777) == "0o600"
+    assert_private(tmp_path / "dossier.zip")
     folder = _extract(tmp_path / "dossier.zip", tmp_path / "x")
     names = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
     assert {"messages.html", "rapport.pdf", "manifeste.json", "empreintes.sha256", "LISEZMOI.txt"} <= names

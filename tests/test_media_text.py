@@ -18,6 +18,15 @@ from tests.conftest import msg, page, photo_msg
 
 
 def _script(path: Path, body: str) -> Path:
+    """Faux exécutable écrit en Python. Linux : script avec « #! ». Windows :
+    lanceur « .cmd » (trouvé par shutil.which grâce à PATHEXT) qui exécute le
+    script Python à côté."""
+    if os.name == "nt":
+        py = path.with_suffix(".py")
+        py.write_text(f"import sys\n{body}\n", encoding="utf-8")
+        launcher = path.with_suffix(".cmd")
+        launcher.write_text(f'@"{sys.executable}" "{py}" %*\r\n', encoding="utf-8")
+        return launcher
     path.write_text(f"#!{sys.executable}\nimport sys\n{body}\n")
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
     return path

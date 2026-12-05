@@ -150,7 +150,7 @@ def build_evidence(repo: LibraryRepository, messages: list[MessageRow], destinat
             manifest_msgs.append(entry)
 
         html = cx.to_html(messages, title, media_map, root, conv_names=names)
-        (root / "messages.html").write_text(html, encoding="utf-8")
+        (root / "messages.html").write_text(html, encoding="utf-8", newline="\n")
         manifest = {
             "format": "telegramor-dossier-de-preuve", "version": 1, "titre": title,
             "constitue_le": now.isoformat(timespec="seconds"), "logiciel": f"Telegramor {app_version}",
@@ -158,7 +158,7 @@ def build_evidence(repo: LibraryRepository, messages: list[MessageRow], destinat
             "messages": manifest_msgs, "fichiers_html_origine": list(sources.values()),
             "avertissement": "Notes personnelles Telegramor exclues. Exports d'origine non modifiés.",
         }
-        (root / "manifeste.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
+        (root / "manifeste.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
         report = _report_html(manifest, out)
         out.pdf = False
         if pdf:
@@ -169,12 +169,12 @@ def build_evidence(repo: LibraryRepository, messages: list[MessageRow], destinat
                 out.pdf = False
         if not out.pdf:
             (root / "rapport.pdf").unlink(missing_ok=True)
-            (root / "rapport.html").write_text(report, encoding="utf-8")
+            (root / "rapport.html").write_text(report, encoding="utf-8", newline="\n")
         (root / "LISEZMOI.txt").write_text(_README.format(title=title, date=now.strftime("%d/%m/%Y %H:%M")),
-                                           encoding="utf-8")
+                                           encoding="utf-8", newline="\n")
         files = sorted(p for p in root.rglob("*") if p.is_file())
         (root / "empreintes.sha256").write_text(
-            "".join(f"{sha256_file(p)}  {p.relative_to(root).as_posix()}\n" for p in files), encoding="utf-8")
+            "".join(f"{sha256_file(p)}  {p.relative_to(root).as_posix()}\n" for p in files), encoding="utf-8", newline="\n")
 
         partial = destination.with_name(destination.name + ".partiel")
         fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
