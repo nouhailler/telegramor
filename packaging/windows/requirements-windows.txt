@@ -1,0 +1,8 @@
+# Dépendances de la construction Windows (PyPI). Aucune n'est téléchargée par
+# l'application elle-même : elles sont intégrées à l'exécutable.
+PySide6>=6.8,<7          # Qt 6 : interface, multimédia, SVG, impression
+beautifulsoup4>=4.12
+lxml>=5
+cryptography>=42         # protection par mot de passe (facultative)
+pyinstaller>=6.10
+pytest>=8                # tests exécutés avant la construction
