@@ -115,6 +115,19 @@ _P = {
             '<path d="M8 3.5v5h7v-5M7.5 20.5v-6h9v6"/>',
     "activity": '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
     "bookmark": '<path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z"/>',
+    # Page de présentation
+    "compass": '<circle cx="12" cy="12" r="9"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z"/>',
+    "layers": '<path d="M12 3.5l8.5 4.6L12 12.7 3.5 8.1z"/><path d="M3.5 12.3l8.5 4.6 8.5-4.6"/>'
+              '<path d="M3.5 16.3l8.5 4.6 8.5-4.6"/>',
+    "cloud-off": '<path d="M7.2 18.5h10.3a4 4 0 0 0 1-7.9A6 6 0 0 0 7.3 9a4.8 4.8 0 0 0-.1 9.5z"/>'
+                 '<path d="M3.5 3.5l17 17"/>',
+    "lock": '<rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+    "monitor": '<rect x="2.5" y="4" width="19" height="13" rx="2.2"/><path d="M8.5 21h7M12 17v4"/>',
+    "zap": '<path d="M13 2.5L4.5 13.5H12L11 21.5l8.5-11H12z"/>',
+    "terminal": '<rect x="2.5" y="4" width="19" height="16" rx="2.4"/><path d="M6.5 9l3.5 3-3.5 3M12.5 15.5h5"/>',
+    "package": '<path d="M12 2.8l8.5 4.6v9.2L12 21.2l-8.5-4.6V7.4z"/><path d="M3.5 7.4L12 12l8.5-4.6M12 12v9.2"/>',
+    "code": '<path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5"/>',
+    "arrow-up": '<path d="M12 19.5V5"/><path d="M6 11l6-6 6 6"/>',
 }
 
 # Pictogramme par type de média

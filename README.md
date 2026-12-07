@@ -52,6 +52,11 @@ aucune télémétrie.
 | ![Galerie filtrée sur une collection](docs/screenshots/galerie_filtres.png) | |
 | **Galerie** filtrée par nom, favoris, collection ou fichiers introuvables | |
 
+**Découvrir Telegramor** : une page de présentation intégrée à l'application
+(barre latérale *Découvrir* ou *Aide › Découvrir Telegramor*) explique les
+fonctionnalités, la confidentialité et la prise en main, sans aucune connexion.
+Détails : [docs/page-presentation.md](docs/page-presentation.md).
+
 Interface en thème clair ou sombre (Ctrl+Maj+D). Système de design :
 [docs/rapport-refonte-graphique.md](docs/rapport-refonte-graphique.md).
 
@@ -183,6 +188,7 @@ doublon.
 | Jour précédent / suivant | Ctrl+PgPréc / Ctrl+PgSuiv (Maj : mois ; Alt : semaine) |
 | Chronologie (années, mois, jours) | Ctrl+T |
 | Liste de tous les raccourcis | F1 |
+| Présentation de Telegramor (fermer : Échap) | Aide › Découvrir Telegramor |
 | Rechercher une conversation par son nom | Ctrl+K |
 | **Rechercher dans toutes les conversations** | Ctrl+Maj+F |
 | Rechercher dans la conversation ouverte | Ctrl+F (Entrée / Maj+Entrée : précédent / suivant) |
@@ -594,7 +600,7 @@ Les tests couvrent :
 - les exports (échappement HTML, confidentialité), les statistiques et les
   comparaisons ;
 - les dépendances et la vérification des mises à jour, simulée sans réseau ;
-- l'interface, rendue hors écran.
+- l'interface, rendue hors écran, dont la page de présentation.
 
 Les nouvelles fonctions sont testées sur des données entièrement
 synthétiques.
@@ -671,10 +677,10 @@ ui/         conversation_list.py, message_view.py, message_widgets.py,
             fichiers identiques, sauvegarde, composants, mises à jour),
             assistant_window.py (IA locale : réglages, index, assistant, frise),
             security_dialogs.py, media_text_dialog.py, entities_window.py,
-            evidence_dialog.py
+            evidence_dialog.py, landing_page.py (page de présentation)
 tests/
 docs/       ETAPE1…5, rapport-refonte-graphique.md, audit-fonctionnel-initial.md,
-            rapport-evolutions-fonctionnelles.md, screenshots/
+            rapport-evolutions-fonctionnelles.md, page-presentation.md, screenshots/
 ```
 
 ## Sécurité et confidentialité

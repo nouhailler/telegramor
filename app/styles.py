@@ -356,4 +356,47 @@ QCalendarWidget QAbstractItemView:disabled {{ color: {t.faint}; }}
 #ViewerBar QPushButton:hover {{ background: rgba(255,255,255,0.16); }}
 #ViewerBar QSlider::groove:horizontal {{ background: rgba(255,255,255,0.18); }}
 #ViewerMessage {{ color: #FF9A94; }}
+
+/* ------------------------------------------- Présentation (ui/landing_page) */
+#Landing, #LandingScroll, #LandingContent {{ background: {t.window}; }}
+#LandingBar {{ background: {t.surface}; border-bottom: 1px solid {t.border}; }}
+#LandingBand {{ background: {t.window}; }}
+#LandingBandAlt {{ background: {t.surface}; border-top: 1px solid {t.border}; border-bottom: 1px solid {t.border}; }}
+#Landing QLabel[role="display"] {{ font-size: 25pt; font-weight: 700; }}
+#Landing QLabel[role="headline"] {{ font-size: 19pt; font-weight: 700; color: {t.text}; }}
+#Landing QLabel[role="lead"] {{ font-size: {design.FONT_SECTION}pt; color: {t.muted}; }}
+#Landing QLabel[role="eyebrow"] {{ font-size: {design.FONT_SMALL}pt; font-weight: 700; color: {t.accent_text}; }}
+#LandingCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 14px; }}
+#LandingBandAlt #LandingCard {{ background: {t.window}; }}
+#LandingCard QLabel {{ border: none; }}
+#LandingCardTitle {{ font-size: {design.FONT_SECTION + 0.5}pt; font-weight: 600; color: {t.text}; }}
+#LandingItemTitle {{ font-weight: 600; color: {t.text}; }}
+#LandingBody {{ color: {t.muted}; }}
+#LandingBullet {{ color: {t.text}; }}
+#LandingBadge {{ color: {t.success}; font-size: {design.FONT_SMALL}pt; font-weight: 600; }}
+#LandingStatValue {{ font-size: 22pt; font-weight: 700; }}
+#LandingStep {{ background: {t.accent_soft}; color: {t.accent_text}; border-radius: 18px; font-weight: 700;
+               font-size: {design.FONT_SECTION}pt; }}
+#LandingNote {{ background: {t.accent_soft}; border: 1px solid {t.border}; border-radius: 12px; }}
+#LandingNote QLabel {{ border: none; }}
+#LandingPrivacy {{ background: {t.surface}; border: 2px solid {t.success}; border-radius: 18px; }}
+#LandingPrivacy QLabel {{ border: none; }}
+#LandingCode {{ background: {"#0B111B" if t.dark else "#1E293B"}; border-radius: 10px; }}
+#LandingCodeText {{ color: #E4EAF3; }}
+#LandingCode QToolButton:hover {{ background: rgba(255,255,255,0.12); }}
+#LandingHero QLabel {{ color: #ffffff; }}
+#LandingHero QLabel[role="lead"] {{ color: rgba(255,255,255,0.86); }}
+#LandingHero QLabel[role="eyebrow"] {{ color: rgba(255,255,255,0.72); }}
+#HeroArgument {{ font-size: {design.FONT_SIZE + 1}pt; font-weight: 600; }}
+#HeroPoint {{ background: rgba(255,255,255,0.16); border-radius: 15px; }}
+QPushButton#HeroPrimary {{ background: #ffffff; color: #163A6E; border: 1px solid #ffffff; border-radius: 10px;
+               padding: 10px 20px; font-weight: 700; }}
+QPushButton#HeroPrimary:hover {{ background: #EAF2FC; }}
+QPushButton#HeroPrimary:focus {{ border: 2px solid #9CC6F5; }}
+QPushButton#HeroSecondary {{ background: rgba(255,255,255,0.10); color: #ffffff;
+               border: 1px solid rgba(255,255,255,0.50); border-radius: 10px; padding: 10px 20px; font-weight: 600; }}
+QPushButton#HeroSecondary:hover {{ background: rgba(255,255,255,0.20); }}
+QPushButton#HeroSecondary:focus {{ border: 2px solid #ffffff; }}
+QToolButton#LandingTop {{ background: {t.primary_bg}; border: none; border-radius: 22px; }}
+QToolButton#LandingTop:hover {{ background: {t.primary_hover}; }}
 """

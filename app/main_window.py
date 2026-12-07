@@ -59,7 +59,7 @@ class ReportDialog(QDialog):
 
 
 class Welcome(QWidget):
-    def __init__(self, on_import_dir, on_import_files, parent=None) -> None:
+    def __init__(self, on_import_dir, on_import_files, parent=None, on_discover=None) -> None:
         super().__init__(parent)
         self.setObjectName("Welcome")
         logo = QLabel(alignment=Qt.AlignCenter)
@@ -96,6 +96,13 @@ class Welcome(QWidget):
         lay.addLayout(buttons)
         lay.addSpacing(10)
         lay.addWidget(note)
+        if on_discover is not None:
+            self.discover_btn = QPushButton("Découvrir Telegramor")
+            self.discover_btn.setProperty("variant", "ghost")
+            icons.bind(self.discover_btn, "compass", "accent", 16)
+            self.discover_btn.clicked.connect(on_discover)
+            lay.addSpacing(6)
+            lay.addWidget(self.discover_btn, 0, Qt.AlignHCenter)
         lay.addStretch(2)
 
 
@@ -170,7 +177,7 @@ class MainWindow(QMainWindow):
         self.info_panel.settings = self.settings
 
         self.center = QStackedWidget()
-        self.welcome = Welcome(self.import_directory, self.import_files)
+        self.welcome = Welcome(self.import_directory, self.import_files, on_discover=self.show_presentation)
         self.center.addWidget(self.message_view)
         self.center.addWidget(self.welcome)
 
@@ -201,7 +208,14 @@ class MainWindow(QMainWindow):
         cl.setSpacing(0)
         cl.addWidget(self.nav)
         cl.addWidget(work, 1)
-        self.setCentralWidget(central)
+        # Racine : interface principale | page de présentation (créée à la première ouverture,
+        # pour ne pas ralentir le démarrage). Basculer de l'une à l'autre ne détruit rien :
+        # conversation ouverte, position, recherche et bibliothèque sont conservées.
+        self.root_stack = QStackedWidget()
+        self.root_stack.addWidget(central)
+        self.main_page = central
+        self.landing = None
+        self.setCentralWidget(self.root_stack)
         self.setMinimumSize(980, 640)
         self._info_auto_hidden = False
 
@@ -334,7 +348,9 @@ class MainWindow(QMainWindow):
         n.add("timeline", "Chronologie", "timeline", "Chronologie : années, mois, jours (Ctrl+T)", self.show_timeline)
         n.add("personal", "Mon espace", "star", "Favoris, notes et collections (Ctrl+B)", self.open_personal)
         n.add("library", "Archives", "archive", "Bibliothèque des archives (Ctrl+L)", self.open_library)
-        n.add("help", "Aide", "keyboard", "Raccourcis clavier (F1)", self.show_shortcuts, bottom=True)
+        self.nav_discover = n.add("discover", "Découvrir", "compass", "Présentation de Telegramor",
+                                  self.show_presentation, bottom=True)
+        n.add("help", "Aide", "keyboard", "Raccourcis clavier (F1)", self.show_shortcuts)
         self.nav_conversations.setChecked(True)
 
     def show_conversations(self) -> None:
@@ -424,6 +440,7 @@ class MainWindow(QMainWindow):
         self._add(r, "&Liens, contacts et documents…", self.open_entities, "Ctrl+Shift+K")
 
         h = mb.addMenu("Aid&e")
+        self.act_presentation = self._add(h, "&Découvrir Telegramor (présentation)", self.show_presentation)
         self._add(h, "&Raccourcis clavier", self.show_shortcuts, "F1")
         self._add(h, "Composants installés…", self.open_dependencies)
         h.addSeparator()
@@ -542,6 +559,8 @@ class MainWindow(QMainWindow):
         self.library_dialog.raise_()
 
     def open_conversation(self, conv_id: str, seq: int | None = None, highlight: bool = False) -> None:
+        if self.presentation_visible():       # une action de navigation rend la main à l'interface
+            self.close_presentation()
         conv = self.repo.get_conversation(conv_id)
         if conv is None:
             return
@@ -709,12 +728,16 @@ class MainWindow(QMainWindow):
             self.engine.senders(), first, last)
 
     def show_search_panel(self) -> None:
+        if self.presentation_visible():       # une action de navigation rend la main à l'interface
+            self.close_presentation()
         if self.left.currentWidget() is not self.search_panel:
             self._refresh_search_filters()
             self.left.setCurrentWidget(self.search_panel)
         self._update_section()
 
     def focus_global_search(self) -> None:
+        if self.presentation_visible():       # une action de navigation rend la main à l'interface
+            self.close_presentation()
         self.search_field.setFocus()
         self.search_field.selectAll()
 
@@ -778,6 +801,8 @@ class MainWindow(QMainWindow):
         self.info_panel.retheme()
         self.conv_list.retheme()
         self._retheme_topbar()
+        if self.landing is not None:
+            self.landing.retheme()
         for win in (getattr(self, "_gallery", None), getattr(self, "_statistics", None)):
             try:
                 if win is not None and win.isVisible() and hasattr(win, "retheme"):
@@ -890,6 +915,28 @@ class MainWindow(QMainWindow):
         box.setTextFormat(Qt.RichText)
         box.setText(html)
         box.exec()
+
+    # ================================================================== #
+    # Page de présentation
+    # ================================================================== #
+
+    def show_presentation(self) -> None:
+        if self.landing is None:
+            from ui.landing_page import LandingPage
+            self.landing = LandingPage(APP_VERSION)
+            self.landing.close_requested.connect(self.close_presentation)
+            self.root_stack.addWidget(self.landing)
+        self.landing.reset()
+        self.root_stack.setCurrentWidget(self.landing)
+        self.landing.scroll.setFocus()
+
+    def close_presentation(self) -> None:
+        self.root_stack.setCurrentWidget(self.main_page)
+        if self.message_view.conv is not None:
+            self.message_view.setFocus()
+
+    def presentation_visible(self) -> bool:
+        return self.landing is not None and self.root_stack.currentWidget() is self.landing
 
     def about(self) -> None:
         QMessageBox.about(self, APP_NAME,
