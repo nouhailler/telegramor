@@ -1,0 +1,29 @@
+Des années de conversations Telegram, et impossible de retrouver ce message ou cette photo ? Telegramor réunit vos archives sur votre ordinateur et les rend enfin consultables.
+
+Dans ce tutoriel complet, vous apprendrez à importer un export de Telegram Desktop et à lire son rapport, à parcourir une conversation, à retrouver un message grâce à la recherche et aux filtres, et à explorer vos photos, fichiers et liens dans la galerie. Vous verrez aussi comment vous repérer dans le temps avec la chronologie et les statistiques, organiser vos souvenirs avec des favoris, des notes et des collections, puis exporter, sauvegarder et protéger votre bibliothèque par mot de passe. Les conversations montrées sont fictives.
+
+Fonctions présentées :
+• Import d'exports Telegram Desktop et bibliothèque des archives
+• Lecture en bulles, visionneuse de photos, citations et retour
+• Recherche dans toutes les conversations : expression exacte, mot exclu, filtres
+• Galerie multimédia : photos, fichiers, liens et copie vers un dossier
+• Chronologie, statistiques et comparaison de périodes
+• Favoris, notes privées, collections et repère de lecture
+• Export de conversations, sauvegarde et protection par mot de passe
+• Thème sombre, raccourcis clavier et page Découvrir
+
+Télécharger Telegramor :
+https://github.com/nouhailler/telegramor/releases/latest
+
+Chapitres :
+00:00 Introduction
+00:12 Découvrir Telegramor
+00:49 Importer ses archives
+01:55 Lire une conversation
+02:37 Rechercher partout
+03:35 Explorer la galerie multimédia
+04:31 Chronologie et statistiques
+05:35 Organiser avec Mon espace
+06:46 Exporter et protéger
+07:58 Confort et aide
+08:36 Conclusion

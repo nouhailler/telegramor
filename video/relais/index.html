@@ -1,0 +1,90 @@
+<!doctype html>
+<!-- Page relais du tutoriel vidéo : affiche la vraie application Qt (lancée hors écran par relais.py)
+     et pose, au-dessus de ses widgets, des cibles data-demo-id que video-studio sait viser. -->
+<html lang="fr"><head><meta charset="utf-8"><title>Telegramor</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee}
+  canvas{position:fixed;inset:0;width:100vw;height:100vh}
+  [data-demo-id]{position:fixed;left:-900px;top:0;width:0;height:0;margin:0;padding:0;border:0;background:transparent}
+  input[data-demo-id]{color:transparent;caret-color:transparent;outline:none}
+  .vs-cursor svg{width:44px!important;height:44px!important}
+  .vs-highlight{border-width:4px!important}
+</style></head><body><canvas id="ecran"></canvas>
+<!-- 1. Découvrir --><div data-demo-id="barre-laterale"></div><div data-demo-id="liste-conversations"></div>
+<div data-demo-id="zone-messages"></div><div data-demo-id="panneau-infos"></div>
+<!-- 2. Importer --><div data-demo-id="btn-importer"></div><div data-demo-id="dossier-export"></div>
+<div data-demo-id="dossier-choisir"></div><div data-demo-id="rapport-import"></div><div data-demo-id="fenetre-fermer"></div>
+<div data-demo-id="nav-archives"></div><div data-demo-id="archives-table"></div><div data-demo-id="archives-actions"></div>
+<!-- 3. Lire --><div data-demo-id="conv-voyage"></div><div data-demo-id="date-affichee"></div>
+<div data-demo-id="message-citation"></div><div data-demo-id="btn-retour"></div><div data-demo-id="message-photo"></div>
+<div data-demo-id="photo-suivante"></div>
+<!-- 4. Rechercher --><input data-demo-id="recherche"><div data-demo-id="resultats"></div><div data-demo-id="resultat-1"></div>
+<div data-demo-id="btn-filtres"></div><div data-demo-id="filtres-panneau"></div><div data-demo-id="recherche-fermer"></div>
+<!-- 5. Galerie --><div data-demo-id="nav-galerie"></div><div data-demo-id="galerie-grille"></div>
+<div data-demo-id="galerie-filtres"></div><div data-demo-id="galerie-fichiers"></div><div data-demo-id="galerie-liens"></div>
+<div data-demo-id="galerie-photos"></div><div data-demo-id="galerie-copier"></div><div data-demo-id="copie-options"></div>
+<!-- 6. Dates et statistiques --><div data-demo-id="nav-chronologie"></div><div data-demo-id="chronologie"></div>
+<div data-demo-id="chronologie-mois"></div><div data-demo-id="nav-statistiques"></div><div data-demo-id="stats-indicateurs"></div>
+<div data-demo-id="stats-mois"></div><div data-demo-id="stats-rythme"></div><div data-demo-id="stats-comparer"></div>
+<div data-demo-id="comparaison-table"></div>
+<!-- 7. Mon espace --><div data-demo-id="message-menu"></div><div data-demo-id="menu-favori"></div><div data-demo-id="menu-note"></div>
+<input data-demo-id="note-texte"><div data-demo-id="note-enregistrer"></div><div data-demo-id="ma-note"></div>
+<div data-demo-id="nav-espace"></div><div data-demo-id="espace-favoris"></div><div data-demo-id="espace-onglet-collections"></div>
+<div data-demo-id="espace-collections"></div><div data-demo-id="conv-jardin"></div><div data-demo-id="repere-lecture"></div>
+<!-- 8. Exporter et protéger --><div data-demo-id="menu-fichier"></div><div data-demo-id="menu-exporter"></div>
+<div data-demo-id="export-format"></div><div data-demo-id="export-apercu"></div><div data-demo-id="menu-sauvegarde"></div>
+<div data-demo-id="sauvegarde-contenu"></div><div data-demo-id="menu-protection"></div><div data-demo-id="protection-formulaire"></div>
+<!-- 9. Confort et aide --><div data-demo-id="btn-theme"></div><div data-demo-id="nav-aide"></div>
+<div data-demo-id="raccourcis"></div><div data-demo-id="nav-decouvrir"></div><div data-demo-id="presentation"></div>
+<script>
+let v = -1
+const E = 1.5                                         // pixels de la page par pixel logique de l'application
+const cv = document.getElementById('ecran'), cx = cv.getContext('2d')
+const cibles = new Map([...document.querySelectorAll('[data-demo-id]')].map((n) => [n.dataset.demoId, n]))
+// Après un clic, la page est « occupée » jusqu'à ce que l'application ait réagi (driver.loadingSelector).
+// Classe posée sur <html>, hors de ce que le moteur observe : un clic sans effet reste détecté.
+let vClic = null, garde = 0
+function occuper() {
+  vClic = v
+  document.documentElement.classList.add('occupe')
+  clearTimeout(garde)
+  garde = setTimeout(liberer, 15000)
+}
+function liberer() { vClic = null; document.documentElement.classList.remove('occupe') }
+const post = (u, b) => fetch(u, { method: 'POST', body: b ?? '' })
+for (const [id, n] of cibles) {
+  n.scrollIntoView = async () => {                              // défilement dans l'application, pas dans la page
+    if (!id.startsWith('stats-') && id !== 'chronologie') return
+    // La cible « bouge » tant que l'application défile : le moteur attend qu'elle soit stable
+    let k = 0
+    const t = setInterval(() => { n.style.marginLeft = (k++ % 2) * 2 + 'px' }, 30)
+    await post('/montrer/' + id)
+    setTimeout(() => { clearInterval(t); n.style.marginLeft = '0' }, 220)
+  }
+  n.addEventListener('click', () => { occuper(); void post('/clic/' + id) })
+  if (n.tagName === 'INPUT') n.addEventListener('input', () => post('/saisie/' + id, n.value))
+}
+async function boucle() {
+  for (;;) {
+    try {
+      const r = await fetch('/image?v=' + v)
+      if (r.status === 200) {
+        const etat = JSON.parse(r.headers.get('x-etat'))
+        const bmp = await createImageBitmap(await r.blob())
+        if (cv.width !== bmp.width) { cv.width = bmp.width; cv.height = bmp.height }
+        cx.drawImage(bmp, 0, 0)
+        v = etat.v
+        if (vClic !== null && v > vClic) { vClic = null; clearTimeout(garde); garde = setTimeout(liberer, 500) }
+        document.body.dataset.v = v                            // mutation visible par le moteur de capture
+        for (const [id, n] of cibles) {
+          const c = etat.cibles[id]
+          n.style.left = (c ? c[0] * E : -900) + 'px'; n.style.top = (c ? c[1] * E : 0) + 'px'
+          n.style.width = (c ? c[2] * E : 0) + 'px'; n.style.height = (c ? c[3] * E : 0) + 'px'
+        }
+        window.dispatchEvent(new Event('resize'))              // la surbrillance suit sa cible
+      }
+    } catch { await new Promise((f) => setTimeout(f, 200)) }
+  }
+}
+boucle()
+</script></body></html>
