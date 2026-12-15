@@ -10,6 +10,17 @@ FIXTURES = Path(__file__).parent / "fixtures"
 REFERENCE_HTML = FIXTURES / "synthetic" / "reference_messages.html"
 
 
+def assert_private(path: Path, mode: int = 0o600) -> None:
+    """Fichier ou dossier privé. Les droits POSIX (0600, 0700) n'existent pas sous
+    Windows, où la confidentialité repose sur les droits (ACL) du profil de
+    l'utilisateur : on y vérifie seulement l'existence."""
+    import os
+    import stat
+    assert path.exists(), path
+    if os.name == "posix":
+        assert stat.S_IMODE(path.stat().st_mode) == mode, (path, oct(path.stat().st_mode))
+
+
 def page(history: str, name: str = "Test", extra_after_history: str = "") -> str:
     """Construit une page d'export Telegram minimale autour d'un historique."""
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/>

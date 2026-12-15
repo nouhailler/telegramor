@@ -6,3 +6,4 @@ dist/
 build/
 # Copie d'un export Telegram réel : jamais publiée
 tests/fixtures/reference/messages.html
+packaging/windows/telegramor.ico

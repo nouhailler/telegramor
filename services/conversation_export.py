@@ -389,7 +389,7 @@ def export_messages(messages: list[MessageRow], path: Path, fmt: str, title: str
     else:
         write_pdf(to_html(messages, title, media_map, base, for_qt=True, conv_names=conv_names), path, title)
         return out
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     return out
 
 
@@ -398,5 +398,5 @@ def printable_html(messages: list[MessageRow], title: str, folder: Path,
     """Fichier HTML prêt à imprimer (ouvert ensuite dans le navigateur du système)."""
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / (media_export.safe_name(title) + ".html")
-    path.write_text(to_html(messages, title, print_hint=True, conv_names=conv_names), encoding="utf-8")
+    path.write_text(to_html(messages, title, print_hint=True, conv_names=conv_names), encoding="utf-8", newline="\n")
     return path

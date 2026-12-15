@@ -93,22 +93,33 @@ def check_password_strength(password: str) -> str | None:
 
 
 def secure_dir() -> tuple[Path, bool]:
-    """Répertoire privé (0700) pour les copies en clair ; (chemin, en mémoire vive ?)."""
+    """Répertoire privé pour les copies en clair ; (chemin, en mémoire vive ?).
+
+    Linux : $XDG_RUNTIME_DIR ou /dev/shm (mémoire vive), droits 0700, propriétaire
+    vérifié. Windows : il n'existe pas de dossier en mémoire vive ; la copie va
+    dans %LOCALAPPDATA%\\telegram-archive-explorer\\travail, privé à l'utilisateur
+    par les droits (ACL) du profil Windows, mais SUR LE DISQUE (signalé à
+    l'utilisateur)."""
     candidates = []
     if os.environ.get("TAE_SECURE_DIR"):                     # tests
         candidates.append((Path(os.environ["TAE_SECURE_DIR"]), True))
-    if os.environ.get("XDG_RUNTIME_DIR"):
-        candidates.append((Path(os.environ["XDG_RUNTIME_DIR"]) / APP_DIR, True))
-    if Path("/dev/shm").is_dir():
-        candidates.append((Path("/dev/shm") / f"{APP_DIR}-{os.getuid()}", True))
-    candidates.append((Path(tempfile.gettempdir()) / f"{APP_DIR}-{os.getuid()}", False))
+    uid = os.getuid() if hasattr(os, "getuid") else None
+    if os.name == "nt":
+        from database.db_manager import user_data_dir
+        candidates.append((user_data_dir() / "travail", False))
+    else:
+        if os.environ.get("XDG_RUNTIME_DIR"):
+            candidates.append((Path(os.environ["XDG_RUNTIME_DIR"]) / APP_DIR, True))
+        if Path("/dev/shm").is_dir():
+            candidates.append((Path("/dev/shm") / f"{APP_DIR}-{uid}", True))
+        candidates.append((Path(tempfile.gettempdir()) / f"{APP_DIR}-{uid}", False))
     for path, in_memory in candidates:
         try:
             path.mkdir(mode=0o700, parents=True, exist_ok=True)
-            st = path.stat()
-            if st.st_uid != os.getuid():
-                continue
-            os.chmod(path, 0o700)
+            if uid is not None:                  # POSIX : refuser un dossier appartenant à un autre
+                if path.stat().st_uid != uid:
+                    continue
+                os.chmod(path, 0o700)
             return path, in_memory
         except OSError:
             continue

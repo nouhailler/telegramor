@@ -100,7 +100,7 @@ def create_backup(db: Database, destination: Path, app_version: str, settings_fi
     with tempfile.TemporaryDirectory(prefix="telegramor-", dir=tmp_base) as tmp:
         tmpd = Path(tmp)
         files: dict[str, Path] = {}
-        (tmpd / PERSONAL).write_text(json.dumps(pd.export_dict(), ensure_ascii=False, indent=1), encoding="utf-8")
+        (tmpd / PERSONAL).write_text(json.dumps(pd.export_dict(), ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
         files[PERSONAL] = tmpd / PERSONAL
         lib_counts: dict[str, int] = {}
         if include_library:

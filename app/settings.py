@@ -8,9 +8,19 @@ DEFAULT_ZOOM = 100
 ZOOM_STEPS = (70, 80, 90, 100, 110, 125, 140, 160, 180, 200)
 
 
+def default_qsettings() -> QSettings:
+    """Fichier INI de l'utilisateur sur tous les systèmes : ~/.config/… sous Linux
+    (format natif de Qt), %APPDATA%\\TelegramArchiveExplorer\\… sous Windows, où le
+    format natif serait le registre (impossible à sauvegarder comme un fichier)."""
+    import os
+    if os.name == "nt":
+        return QSettings(QSettings.IniFormat, QSettings.UserScope, "TelegramArchiveExplorer", "TelegramArchiveExplorer")
+    return QSettings("TelegramArchiveExplorer", "TelegramArchiveExplorer")
+
+
 class AppSettings:
     def __init__(self, settings: QSettings | None = None) -> None:
-        self.s = settings or QSettings("TelegramArchiveExplorer", "TelegramArchiveExplorer")
+        self.s = settings or default_qsettings()
 
     # -- Apparence ---------------------------------------------------------- #
     @property

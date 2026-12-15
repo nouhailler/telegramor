@@ -8,7 +8,7 @@ séquences %XX d'URL). Un chemin qui sortirait du répertoire de l'archive
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from urllib.parse import unquote, urlparse
 
 from .models import Anomaly, Conversation, Media
@@ -18,7 +18,11 @@ def resolve_media_path(base_dir: Path, archive_root: Path, rel: str) -> tuple[Pa
     """Retourne (chemin absolu, erreur). Ne lit pas le fichier."""
     if urlparse(rel).scheme in ("http", "https", "file", "javascript", "data"):
         return None, "schéma d'URL non local"
-    if Path(rel).is_absolute():
+    # Lecteur (« C: »), chemin réseau (« \\\\serveur\\partage ») ou racine : refusés
+    # sur tous les systèmes, AVANT toute résolution (un chemin réseau
+    # déclencherait un accès au réseau sous Windows).
+    if (Path(rel).is_absolute() or PureWindowsPath(rel).drive or PureWindowsPath(rel).root
+            or rel.startswith(("\\\\", "//"))):
         return None, "chemin absolu"
     candidate = (base_dir / rel).resolve()
     try:

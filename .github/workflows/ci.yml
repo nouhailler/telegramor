@@ -86,3 +86,74 @@ jobs:
           name: paquet-debian
           path: dist/*.deb
           if-no-files-found: error
+
+  windows:
+    name: Tests et application Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Dépendances (PyPI)
+        run: python -m pip install -r packaging/windows/requirements-windows.txt
+
+      - name: Tests (pytest)
+        run: python -m pytest -q -ra --junitxml=test-results-windows.xml
+
+      - name: Construction (PyInstaller)
+        shell: pwsh
+        run: ./packaging/windows/build_windows.ps1
+
+      - name: Essais de l'exécutable construit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Resolve-Path build\windows\dist\Telegramor\Telegramor.exe
+          # 1. Import en ligne de commande d'un export fictif (lxml, bs4, processus d'analyse)
+          $exp = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\export"
+          Copy-Item tests\fixtures\synthetic\reference_messages.html "$exp\messages.html"
+          #    TAE_WORKERS=2 force l'analyse dans des processus séparés : sans freeze_support,
+          #    ils rouvriraient l'interface et l'import ne se terminerait jamais.
+          $env:TAE_WORKERS = "2"
+          $p = Start-Process $exe -ArgumentList "importer", "`"$exp`"", "--json", "`"$env:RUNNER_TEMP\rapport.json`"" -PassThru
+          if (-not $p.WaitForExit(120000)) { Stop-Process -Name Telegramor -Force; throw "import bloqué (processus relancés ?)" }
+          if ($p.ExitCode -ne 0) { throw "import : code $($p.ExitCode)" }
+          Remove-Item Env:TAE_WORKERS
+          $r = Get-Content "$env:RUNNER_TEMP\rapport.json" -Raw | ConvertFrom-Json
+          $j = $r | ConvertTo-Json -Depth 2 -Compress
+          Write-Host "Rapport d'import :" $j.Substring(0, [Math]::Min(300, $j.Length))
+          # 2. L'interface démarre (hors écran) et reste ouverte, sans se relancer en boucle
+          $env:TAE_DB = "$env:RUNNER_TEMP\essai.sqlite"
+          $gui = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 15
+          if ($gui.HasExited) { throw "l'interface s'est fermée (code $($gui.ExitCode))" }
+          $n = @(Get-Process Telegramor -ErrorAction SilentlyContinue).Count
+          Write-Host "Processus Telegramor en cours : $n"
+          if ($n -gt 1) { throw "plusieurs processus : relance en boucle ?" }
+          Stop-Process -Id $gui.Id -Force
+          if (-not (Test-Path $env:TAE_DB)) { throw "bibliothèque non créée" }
+
+      - name: Résultats des tests Windows
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: resultats-tests-windows
+          path: test-results-windows.xml
+          if-no-files-found: ignore
+
+      - name: Application Windows
+        uses: actions/upload-artifact@v6
+        with:
+          name: application-windows
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error

@@ -52,6 +52,11 @@ aucune télémétrie.
 | ![Galerie filtrée sur une collection](docs/screenshots/galerie_filtres.png) | |
 | **Galerie** filtrée par nom, favoris, collection ou fichiers introuvables | |
 
+**Découvrir Telegramor** : une page de présentation intégrée à l'application
+(barre latérale *Découvrir* ou *Aide › Découvrir Telegramor*) explique les
+fonctionnalités, la confidentialité et la prise en main, sans aucune connexion.
+Détails : [docs/page-presentation.md](docs/page-presentation.md).
+
 Interface en thème clair ou sombre (Ctrl+Maj+D). Système de design :
 [docs/rapport-refonte-graphique.md](docs/rapport-refonte-graphique.md).
 
@@ -95,6 +100,43 @@ reconstruire le paquet depuis les sources : `./packaging/build_deb.sh`
 d'installation à copier. L'application n'installe jamais rien elle-même. Si
 un composant obligatoire manque, `telegram-archive-explorer` l'explique dans
 le terminal au lieu de planter.
+
+## Windows 10 et 11 (expérimental)
+
+Une version Windows 64 bits autonome est construite par l'intégration
+continue (`packaging/windows/`, PyInstaller). Elle se présente sous la forme
+d'un dossier à décompresser : `Telegramor-<version>-windows-x64.zip`
+(≈ 70 Mo), sans installation ni droits d'administrateur. Lancez
+`Telegramor.exe`.
+
+- **Premier lancement** : l'application n'est pas signée par un certificat
+  payant. Windows SmartScreen affiche donc « Windows a protégé votre
+  ordinateur » : *Informations complémentaires* › *Exécuter quand même*.
+  Vérifiez l'archive avec son empreinte SHA-256 publiée.
+- **Données** : bibliothèque dans
+  `%LOCALAPPDATA%\telegram-archive-explorer\`, réglages dans
+  `%APPDATA%\TelegramArchiveExplorer\TelegramArchiveExplorer.ini`. Pour
+  mettre à jour, remplacez le dossier de l'application : vos données restent
+  en place.
+- **Protection par mot de passe** : Windows n'offre pas de dossier en mémoire
+  vive. Pendant l'utilisation, la copie déchiffrée est donc conservée **sur le
+  disque**, dans un dossier privé de votre compte, puis effacée à la
+  fermeture. L'application l'indique dans *Fichier › Protection par mot de
+  passe*.
+- **Composants facultatifs** : *Aide › Composants installés* donne les
+  commandes `winget` (Tesseract, FFmpeg). Pour l'IA locale, installez Ollama
+  pour Windows.
+- **Construire soi-même** (PowerShell, Python 3.11 ou plus) :
+
+```powershell
+py -m pip install -r packaging\windows\requirements-windows.txt
+powershell -ExecutionPolicy Bypass -File packaging\windows\build_windows.ps1
+```
+
+La CI exécute toute la suite de tests sous Windows, construit l'application,
+puis l'essaie : import d'un export fictif en ligne de commande, avec plusieurs
+processus, et démarrage de l'interface hors écran. L'affichage réel sur un
+bureau Windows reste à valider.
 
 ## Autres distributions : AppImage et Flatpak (expérimental)
 
@@ -146,6 +188,7 @@ doublon.
 | Jour précédent / suivant | Ctrl+PgPréc / Ctrl+PgSuiv (Maj : mois ; Alt : semaine) |
 | Chronologie (années, mois, jours) | Ctrl+T |
 | Liste de tous les raccourcis | F1 |
+| Présentation de Telegramor (fermer : Échap) | Aide › Découvrir Telegramor |
 | Rechercher une conversation par son nom | Ctrl+K |
 | **Rechercher dans toutes les conversations** | Ctrl+Maj+F |
 | Rechercher dans la conversation ouverte | Ctrl+F (Entrée / Maj+Entrée : précédent / suivant) |
@@ -557,7 +600,7 @@ Les tests couvrent :
 - les exports (échappement HTML, confidentialité), les statistiques et les
   comparaisons ;
 - les dépendances et la vérification des mises à jour, simulée sans réseau ;
-- l'interface, rendue hors écran.
+- l'interface, rendue hors écran, dont la page de présentation.
 
 Les nouvelles fonctions sont testées sur des données entièrement
 synthétiques.
@@ -634,10 +677,10 @@ ui/         conversation_list.py, message_view.py, message_widgets.py,
             fichiers identiques, sauvegarde, composants, mises à jour),
             assistant_window.py (IA locale : réglages, index, assistant, frise),
             security_dialogs.py, media_text_dialog.py, entities_window.py,
-            evidence_dialog.py
+            evidence_dialog.py, landing_page.py (page de présentation)
 tests/
 docs/       ETAPE1…5, rapport-refonte-graphique.md, audit-fonctionnel-initial.md,
-            rapport-evolutions-fonctionnelles.md, screenshots/
+            rapport-evolutions-fonctionnelles.md, page-presentation.md, screenshots/
 ```
 
 ## Sécurité et confidentialité
@@ -673,6 +716,9 @@ docs/       ETAPE1…5, rapport-refonte-graphique.md, audit-fonctionnel-initial.
 ## État du projet et limitations connues
 
 - Formats d'export pris en charge : HTML et JSON de Telegram Desktop.
+- Version Windows : tests, construction et démarrage vérifiés en CI
+  (`windows-latest`), mais pas encore essayée sur un vrai bureau Windows. La
+  protection par mot de passe y garde la copie de travail sur le disque.
 - L'IA locale, l'OCR et la transcription n'ont été testés qu'avec des moteurs
   simulés (faux serveur Ollama, faux exécutables tesseract, whisper-cli et
   ffmpeg) : leur qualité et leur vitesse réelles dépendent des modèles et de

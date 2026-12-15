@@ -671,3 +671,72 @@ l'erreur de git en cas d'échec.
    et du réseau, puis les essayer sur une installation propre.
 4. Étendre la recherche par le sens aux textes des médias, une fois la
    recherche sémantique validée.
+
+
+## Complément Windows (branche `windows-build`, en vue de la 1.7)
+
+Demande : proposer aussi une version Windows. L'audit du code a montré une
+base largement portable : Qt, `pathlib`, SQLite avec FTS5, ouverture des
+fichiers par Qt, processus d'import démarrés en mode « spawn ». Seuls
+quelques points étaient propres à Linux.
+
+### Adaptations
+
+| Point | Avant | Après |
+|---|---|---|
+| Bibliothèque | `~/.local/share/…` | `%LOCALAPPDATA%\telegram-archive-explorer\` sous Windows (`user_data_dir`) ; Linux inchangé |
+| Réglages | `QSettings` natif, c'est-à-dire le **registre** sous Windows, impossible à sauvegarder comme un fichier | Fichier INI dans `%APPDATA%` sous Windows ; Linux inchangé |
+| Protection par mot de passe | `os.getuid` (absent sous Windows : plantage), `/dev/shm` | Copie de travail dans `%LOCALAPPDATA%\…\travail`, sur le disque, privée par les droits du profil. L'interface l'indique en gras. Linux inchangé (mémoire vive) |
+| Exécutable | — | `multiprocessing.freeze_support()` : sans cela, chaque processus d'import rouvrirait l'interface |
+| Composants | Commandes `apt` / `dnf` | Commandes `winget` (Tesseract, FFmpeg), greffon SVG de Qt reconnu sous Windows (`qsvg.dll`) |
+| Chemins de médias | Refus des chemins absolus selon le système courant | Lecteurs (`C:`), chemins réseau (`\\serveur`, `//serveur`) et racines refusés sur **tous** les systèmes, avant toute résolution : sous Windows, résoudre un chemin réseau contacterait le serveur |
+| Fichiers produits | Fins de ligne du système | LF partout (exports, sauvegardes, dossier de preuve, rapport de diagnostic) |
+
+Deux de ces défauts n'ont été révélés que par la première exécution des tests
+sous Windows : CRLF dans `empreintes.sha256`, que `sha256sum` refusait, et
+`\` dans les chemins du diagnostic. Ils sont corrigés.
+
+### Tests
+
+- Les tests de droits POSIX (0600, 0700) sont vérifiés sous Linux. Sous
+  Windows, ces droits n'existent pas : l'aide `assert_private` vérifie
+  seulement l'existence du fichier, sans neutraliser le contrôle sous Linux.
+- Faux exécutables (tesseract, ffmpeg, whisper-cli) : lanceur `.cmd` sous
+  Windows.
+- Nouveau `tests/test_windows.py` (16 tests). Il vérifie, sur tous les
+  systèmes, les chemins Windows refusés, les dossiers de données et du coffre,
+  les commandes `winget`, la détection de l'application empaquetée, la
+  présence de `freeze_support` et des réglages en fichier. Un test réel est
+  propre à Windows.
+
+### Construction
+
+- `packaging/windows/` : `telegramor.spec` (PyInstaller, dossier autonome,
+  sans console, sans UPX), `make_icon.py` (icône `.ico` produite par Qt à
+  partir du SVG), `build_windows.ps1`, `requirements-windows.txt`,
+  `LISEZMOI-WINDOWS.txt`.
+- CI : nouveau job `windows-latest` (Python 3.13, dépendances PyPI). Il
+  exécute pytest, construit l'application, puis l'essaie : import d'un
+  export fictif par l'exécutable, avec 2 processus d'analyse forcés, et
+  démarrage de l'interface hors écran pendant 15 s, en vérifiant qu'un seul
+  processus tourne. Le zip et son empreinte sont conservés comme artefact.
+
+### Résultats
+
+| Exécution | Résultat |
+|---|---|
+| Run 47508887634 | Linux réussi. Windows : 215 réussis, 2 en échec (CRLF, `\` : défauts réels, corrigés) |
+| Run 47509524449 | **Les deux jobs réussis.** Linux : 216 réussis, 1 ignoré (le test propre à Windows). Windows : **217 réussis**. Construction : `Telegramor-1.6.0-windows-x64.zip` (70,6 Mo, 301 fichiers, 175 Mo décompressés). Import par l'exécutable : 40 blocs, 32 messages, 0 erreur. Interface : démarrée, un seul processus. |
+
+Contenu vérifié : exécutable, LISEZMOI, greffons Qt SVG, ICO et multimédia,
+traduction française, lxml, cryptography. Ni tests ni numpy. Empreinte
+SHA-256 vérifiée après téléchargement.
+
+### Non validé
+
+- L'affichage et l'usage réels sur un bureau Windows (CI hors écran
+  uniquement), dont SmartScreen et le lecteur vidéo.
+- OCR, transcription et IA avec de vrais moteurs sous Windows.
+- Aucun installateur (`setup.exe`) ni signature de code.
+
+La release 1.7 sera publiée après un premier essai sur un vrai PC Windows.

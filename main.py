@@ -83,4 +83,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Exécutable Windows (PyInstaller) : les processus d'analyse de l'import
+    # relancent ce programme ; sans freeze_support, ils rouvriraient l'interface.
+    import multiprocessing
+    multiprocessing.freeze_support()
     sys.exit(main())

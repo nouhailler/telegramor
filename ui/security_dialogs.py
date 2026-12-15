@@ -189,7 +189,9 @@ class ProtectionDialog(QDialog):
             self.resize(600, 460)
             return
 
-        where = ("en mémoire vive" if v.in_memory else "dans un dossier temporaire privé")
+        where = ("en mémoire vive" if v.in_memory else
+                 "<b>sur le disque</b>, dans un dossier privé de votre compte (aucun dossier en mémoire vive "
+                 "n'est disponible sur ce système)")
         state = QLabel(f"🔒 Protection active. Fichier chiffré : {v.path}<br>Pendant l'utilisation, une copie de "
                        f"travail déchiffrée est conservée {where}, puis effacée à la fermeture.")
         state.setWordWrap(True)

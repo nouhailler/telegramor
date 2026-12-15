@@ -10,6 +10,7 @@ import pytest
 from database.db_manager import Database
 from services import backup, vault
 from services.personal_data import PersonalData
+from tests.conftest import assert_private
 
 pytest.importorskip("cryptography")
 
@@ -41,7 +42,7 @@ def test_protect_open_save_and_close(lib, secure):
     enc = vault.vault_path(path)
     data = enc.read_bytes()
     assert vault.is_protected(path) and vault.is_encrypted_file(enc)
-    assert oct(enc.stat().st_mode & 0o777) == "0o600"
+    assert_private(enc)
     for clear in (b"Florence", b"secr\xc3\xa8te", b"SQLite format"):
         assert clear not in data                         # rien de lisible sur le disque
     with pytest.raises(vault.VaultError, match="incorrect"):
@@ -49,7 +50,7 @@ def test_protect_open_save_and_close(lib, secure):
 
     v = vault.Vault.open(path, PW)
     assert v.working.parent.parent == secure and v.working.exists()
-    assert oct(v.working.parent.stat().st_mode & 0o777) == "0o700"
+    assert_private(v.working.parent, 0o700)
     assert not v.modified()
     time.sleep(0.02)                     # horodatage des fichiers à granularité grossière
     with Database(v.working) as db:
